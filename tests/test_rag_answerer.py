@@ -356,7 +356,11 @@ def test_parts_derives_partial_and_overrides_contradicting_coverage(
         lambda *args, **kwargs: json.dumps(
             {
                 "parts": [
-                    {"question_part": "High-risk interval", "covered": True, "answer": "2 years."},
+                    {
+                        "question_part": "High-risk interval",
+                        "covered": True,
+                        "answer": "2 years [Para 42(1), p. 42].",
+                    },
                     {"question_part": "Fine amount", "covered": False, "answer": "Not specified."},
                 ],
                 "answer": "High-risk is 2 years [Para 42(1), p. 42]. Fine amount is not specified.",
@@ -420,10 +424,213 @@ def test_malformed_parts_falls_back_and_truncated_json_detected(
     assert res_trunc["supported"] is False
 
 
+def test_part_without_valid_citation_becomes_uncovered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Two-part question where model marks both covered but 2nd lacks citation -> partial."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    retrieved = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk every 2 years...",
+            "dense_score": 0.85,
+            "fused_score": 0.85,
+            "score": 0.85,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "parts": [
+                    {
+                        "question_part": "High-risk interval",
+                        "covered": True,
+                        "answer": "Every 2 years [Para 42(1), p. 42].",
+                    },
+                    {
+                        "question_part": "Penalty amount",
+                        "covered": True,
+                        "answer": "Up to Rs 1 lakh.",
+                    },
+                ],
+                "answer": "High-risk is every 2 years [Para 42(1), p. 42]. Penalty is Rs 1 lakh.",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        ),
+    )
+
+    res = answer("High-risk interval and penalty?", config=_test_config(), chunks_path=chunks_file)
+    assert res["coverage"] == "partial"
+    assert res["supported"] is True
+    assert res["parts"][0]["covered"] is True
+    assert res["parts"][1]["covered"] is False
+    assert "Penalty amount" in res["answer"]
+
+
 def test_system_prompt_forbids_ungrounded_abbreviation_expansion() -> None:
     """System prompt instructs not to expand abbreviations unless given in the excerpt."""
     from rag.answerer import ANSWERER_SYSTEM_PROMPT
 
     assert "never expand an abbreviation" in ANSWERER_SYSTEM_PROMPT.lower()
     assert "exact wording of the excerpts for defined terms" in ANSWERER_SYSTEM_PROMPT.lower()
+
+
+def test_answer_uses_search_multi_when_sub_questions_given(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Non-empty sub_questions dispatches to search_multi([question] + sub_questions)."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    called_queries: list[list[str]] = []
+
+    def fake_search_multi(queries: list[str], k=None, config=None) -> list[dict]:
+        called_queries.append(queries)
+        return [
+            {
+                "id": "c1",
+                "para_path": "54",
+                "pages": "56",
+                "text": "No restriction merely for filing STR.",
+                "dense_score": 0.85,
+                "fused_score": 0.85,
+                "score": 0.85,
+                "refs": [],
+            }
+        ]
+
+    monkeypatch.setattr("rag.answerer.search_multi", fake_search_multi)
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "parts": [{"question_part": "STR freeze", "covered": True, "answer": "No [Para 54, p. 56]."}],
+                "answer": "No restriction merely for filing STR [Para 54, p. 56].",
+                "cited_paras": ["54"],
+                "coverage": "full",
+            }
+        ),
+    )
+
+    res = answer(
+        "Can banks freeze on STR?",
+        sub_questions=["STR filing restriction", "debit hold SOP"],
+        config=_test_config(),
+        chunks_path=chunks_file,
+    )
+    assert called_queries == [["Can banks freeze on STR?", "STR filing restriction", "debit hold SOP"]]
+    assert res["coverage"] == "full"
+    assert res["reason"] == "ok"
+
+
+def test_truncated_retries_once_with_double_tokens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """First truncated then complete -> complete answer; two truncated -> reason='truncated'."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    retrieved = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk every 2 years...",
+            "dense_score": 0.82,
+            "fused_score": 0.82,
+            "score": 0.82,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+
+    token_limits: list[int | None] = []
+    responses = iter(
+        [
+            '{"parts": [{"question_part": "Q1", "covered": true',
+            json.dumps(
+                {
+                    "parts": [{"question_part": "Q1", "covered": True, "answer": "2 years [Para 42(1), p. 42]."}],
+                    "answer": "High-risk is 2 years [Para 42(1), p. 42].",
+                    "cited_paras": ["42(1)"],
+                    "coverage": "full",
+                }
+            ),
+        ]
+    )
+
+    def fake_generate(*args, **kwargs) -> str:
+        token_limits.append(kwargs.get("max_output_tokens"))
+        return next(responses)
+
+    monkeypatch.setattr("rag.answerer.generate", fake_generate)
+    res_ok = answer("High-risk interval?", config=_test_config(), chunks_path=chunks_file)
+    assert token_limits == [3000, 6000]
+    assert res_ok["reason"] == "ok"
+    assert res_ok["coverage"] == "full"
+
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: '{"parts": [{"question_part": "Q1", "covered": true',
+    )
+    res_trunc = answer("High-risk interval?", config=_test_config(), chunks_path=chunks_file)
+    assert res_trunc["reason"] == "truncated"
+    assert res_trunc["coverage"] == "error"
+    assert res_trunc["supported"] is False
+
+
+def test_part_without_valid_citation_becomes_uncovered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Two-part question where model marks both covered but 2nd lacks citation -> partial."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    retrieved = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk every 2 years...",
+            "dense_score": 0.85,
+            "fused_score": 0.85,
+            "score": 0.85,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "parts": [
+                    {
+                        "question_part": "High-risk interval",
+                        "covered": True,
+                        "answer": "Every 2 years [Para 42(1), p. 42].",
+                    },
+                    {
+                        "question_part": "Penalty amount",
+                        "covered": True,
+                        "answer": "Up to Rs 1 lakh.",
+                    },
+                ],
+                "answer": "High-risk is every 2 years [Para 42(1), p. 42]. Penalty is Rs 1 lakh.",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        ),
+    )
+
+    res = answer("High-risk interval and penalty?", config=_test_config(), chunks_path=chunks_file)
+    assert res["coverage"] == "partial"
+    assert res["supported"] is True
+    assert res["parts"][0]["covered"] is True
+    assert res["parts"][1]["covered"] is False
+    assert "Penalty amount" in res["answer"]
 

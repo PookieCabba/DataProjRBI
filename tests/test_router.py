@@ -191,4 +191,5 @@ def test_route_question_system_prompt_contains_routing_rules(
 
     assert "other RBI topics such as repo rate" in captured["system"]
     assert "plain count, list, or breakdown of our customers or database" in captured["system"]
+    assert "For compound questions" in captured["system"]
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from config import Config, load_config
 from llm.client import generate
-from rag.retriever import search
+from rag.retriever import search, search_multi
 
 DEFAULT_CHUNKS_PATH = Path("data/circular/chunks.jsonl")
 MAX_EXTRA_REF_CHUNKS = 2
@@ -23,7 +23,7 @@ ANSWERER_SYSTEM_PROMPT = """You are a banking compliance assistant answering que
 
 Rules:
 - First split the question into at most 4 distinct parts (usually 1 or 2).
-- Answer each part ONLY from the provided excerpts; set "covered" to false for any part the excerpts do not answer and state clearly in the answer what is not covered.
+- Answer each part ONLY from the provided excerpts; set "covered" to false for any part the excerpts do not answer and state clearly in the answer what is not covered. Every covered part's "answer" must include a [Para X, p. N] citation tag.
 - The final "answer" must address every part in order, be concise and plain-spoken, and never invent numbers or quote more than a short phrase.
 - Preserve conditions and qualifiers exactly (if, unless, provided that, where, subject to).
 - Never expand an abbreviation (RE, BO, CDD, EDD, CKYCR and similar) unless the excerpt itself gives the expansion; use the exact wording of the excerpts for defined terms.
@@ -243,17 +243,79 @@ def _build_citations(
     return citations, unverified
 
 
+def _part_has_valid_citation(part_answer: str, chunks_used: list[dict[str, Any]]) -> bool:
+    """Return True if ``part_answer`` contains at least one [Para X, p. N] matching ``chunks_used``."""
+    for match in _INLINE_CITE_RE.finditer(part_answer):
+        for para_path, _ in normalize_citation(match.group(0)):
+            if any(
+                c["para_path"] == para_path
+                or c["para_path"].startswith(para_path)
+                or para_path.startswith(c["para_path"])
+                for c in chunks_used
+            ):
+                return True
+    return False
+
+
+def _verify_parts_citations(
+    parts: list[dict[str, Any]],
+    chunks_used: list[dict[str, Any]],
+    answer_text: str,
+) -> tuple[list[dict[str, Any]], str | None, str]:
+    """Require a valid citation tag on each covered part and re-derive coverage."""
+    if not parts:
+        return parts, None, answer_text
+
+    verified: list[dict[str, Any]] = []
+    uncovered_parts: list[str] = []
+    for part in parts:
+        is_cov = bool(part.get("covered")) and _part_has_valid_citation(
+            str(part.get("answer", "")), chunks_used
+        )
+        updated = dict(part)
+        updated["covered"] = is_cov
+        verified.append(updated)
+        if not is_cov and updated.get("question_part"):
+            uncovered_parts.append(str(updated["question_part"]))
+
+    flags = [p["covered"] for p in verified]
+    if all(flags):
+        new_cov = "full"
+    elif any(flags):
+        new_cov = "partial"
+    else:
+        new_cov = "none"
+
+    final_answer = answer_text
+    if new_cov == "none":
+        final_answer = "The Directions do not specify this."
+    elif new_cov == "partial" and uncovered_parts:
+        lower_ans = final_answer.lower()
+        if not any(
+            phrase in lower_ans
+            for phrase in ("not covered", "not specified", "do not specify", "does not specify")
+        ):
+            final_answer = f"{final_answer.rstrip()} Not covered by the excerpts: {'; '.join(uncovered_parts)}."
+
+    return verified, new_cov, final_answer
+
+
 def answer(
     question: str,
     k: int | None = None,
     config: Config | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    sub_questions: list[str] | None = None,
 ) -> dict[str, Any]:
     """Answer a question strictly from retrieved circular chunks with citations."""
     cfg = config or load_config()
     top_k = k if k is not None else cfg.rag_top_k
 
-    retrieved = search(question, k=top_k, config=cfg)
+    sub_qs = [sq.strip() for sq in (sub_questions or []) if sq and sq.strip()]
+    if sub_qs:
+        retrieved = search_multi([question] + sub_qs, k=k, config=cfg)
+    else:
+        retrieved = search(question, k=top_k, config=cfg)
     dense_scores = [
         float(c["dense_score"])
         for c in retrieved
@@ -283,6 +345,7 @@ def answer(
             user_prompt=user_prompt,
             temperature=0.0,
             config=cfg,
+            max_output_tokens=cfg.rag_answer_max_tokens,
         )
     except Exception as exc:
         return {
@@ -298,6 +361,30 @@ def answer(
 
     answer_text, cited_paras, coverage, parts, is_truncated = _parse_llm_json(raw)
     if is_truncated:
+        try:
+            raw_retry = generate(
+                system_prompt=ANSWERER_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                temperature=0.0,
+                config=cfg,
+                max_output_tokens=cfg.rag_answer_max_tokens * 2,
+            )
+            answer_text, cited_paras, coverage, parts, is_truncated = _parse_llm_json(
+                raw_retry
+            )
+        except Exception as exc:
+            return {
+                "answer": "Unable to generate an answer due to an LLM error.",
+                "parts": [],
+                "citations": [],
+                "unverified_citations": [],
+                "coverage": "error",
+                "supported": False,
+                "reason": f"error: {exc}",
+                "chunks_used": chunks_used,
+            }
+
+    if is_truncated:
         return {
             "answer": answer_text,
             "parts": [],
@@ -308,6 +395,13 @@ def answer(
             "reason": "truncated",
             "chunks_used": chunks_used,
         }
+
+    if parts:
+        parts, derived_cov, answer_text = _verify_parts_citations(
+            parts, chunks_used, answer_text
+        )
+        if derived_cov is not None:
+            coverage = derived_cov
 
     if best_dense_score < cfg.rag_min_score:
         coverage = "none"

@@ -444,6 +444,52 @@ def search(
     return final_hits
 
 
+def search_multi(
+    queries: list[str],
+    k: int | None = None,
+    config: Config | None = None,
+    max_per_para: int | None = None,
+) -> list[dict[str, Any]]:
+    """Run search() per query, merge round-robin, dedup by id, cap per para, return top k."""
+    cleaned_queries = [q.strip() for q in queries if q and q.strip()]
+    if not cleaned_queries:
+        return []
+
+    cfg = config or load_config()
+    if k is not None:
+        effective_k = k
+    elif len(cleaned_queries) >= 2:
+        effective_k = max(cfg.rag_top_k, 10)
+    else:
+        effective_k = cfg.rag_top_k
+
+    per_para_cap = max_per_para if max_per_para is not None else cfg.rag_max_per_para
+
+    per_query_results = [
+        search(q, k=effective_k, config=cfg) for q in cleaned_queries
+    ]
+
+    merged: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    max_len = max((len(r) for r in per_query_results), default=0)
+
+    for idx in range(max_len):
+        for ranking in per_query_results:
+            if idx >= len(ranking):
+                continue
+            hit = ranking[idx]
+            dedup_key = str(hit.get("id") or hit.get("para_path") or "")
+            if dedup_key and dedup_key in seen_ids:
+                continue
+            if dedup_key:
+                seen_ids.add(dedup_key)
+            merged.append(hit)
+
+    if per_para_cap > 0:
+        return diversify_results(merged, k=effective_k, max_per_para=per_para_cap)
+    return merged[:effective_k]
+
+
 def main() -> None:
     """CLI entry point: ``python -m rag.retriever \"question\"``."""
     parser = argparse.ArgumentParser(description="Search RBI KYC Directions 2025 chunks.")

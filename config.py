@@ -28,6 +28,8 @@ class Config:
     rag_expand: bool = True
     rag_expand_max_words: int = 450
     rag_expand_min_score: float = 0.75
+    llm_thinking_budget: int | None = None
+    rag_answer_max_tokens: int = 3000
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -77,6 +79,8 @@ def load_config(env_path: str | Path | None = None) -> Config:
     rag_expand_raw = os.getenv("RAG_EXPAND", "true").strip().lower()
     rag_expand_max_words_raw = os.getenv("RAG_EXPAND_MAX_WORDS", "450").strip() or "450"
     rag_expand_min_score_raw = os.getenv("RAG_EXPAND_MIN_SCORE", "0.75").strip() or "0.75"
+    llm_thinking_budget_raw = os.getenv("LLM_THINKING_BUDGET", "").strip()
+    rag_answer_max_tokens_raw = os.getenv("RAG_ANSWER_MAX_TOKENS", "3000").strip() or "3000"
 
     missing: list[str] = []
     if not llm_model:
@@ -111,5 +115,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
         rag_expand=rag_expand_raw in ("1", "true", "yes", "on"),
         rag_expand_max_words=_parse_positive_int("RAG_EXPAND_MAX_WORDS", rag_expand_max_words_raw),
         rag_expand_min_score=_parse_score("RAG_EXPAND_MIN_SCORE", rag_expand_min_score_raw),
+        llm_thinking_budget=int(llm_thinking_budget_raw) if llm_thinking_budget_raw else None,
+        rag_answer_max_tokens=_parse_positive_int("RAG_ANSWER_MAX_TOKENS", rag_answer_max_tokens_raw),
     )
 

@@ -1,5 +1,7 @@
 """Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls)."""
 
+import argparse
+from dataclasses import replace
 import json
 from pathlib import Path
 import re
@@ -8,7 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import load_config
-from rag.retriever import search
+from rag.retriever import DEFAULT_CHUNKS_PATH, _load_chunks_cached, search, search_multi
 
 QUESTIONS_PATH = Path("eval/rag_questions.json")
 REPORT_PATH = Path("eval/retrieval_report.md")
@@ -32,6 +34,29 @@ def _top_level(para_path: str) -> str:
         return para_path.split()[0]
     m = _TOP_NUM_RE.match(para_path)
     return m.group(1) if m else para_path
+
+
+def _resolve_expected_targets(
+    expected_paras: list[str], existing_paths: set[str]
+) -> tuple[list[str], set[str]]:
+    """Map each expected para to itself or its closest existing ancestor if unsplit."""
+    if not existing_paths:
+        return list(expected_paras), set()
+
+    resolved: list[str] = []
+    fallback_used: set[str] = set()
+    for exp in expected_paras:
+        if any(_subclause_matches(p, exp) for p in existing_paths):
+            resolved.append(exp)
+            continue
+        ancestors = [p for p in existing_paths if _subclause_matches(exp, p)]
+        if ancestors:
+            closest = max(ancestors, key=len)
+            resolved.append(closest)
+            fallback_used.add(exp)
+        else:
+            resolved.append(exp)
+    return resolved, fallback_used
 
 
 def _sub_any(retrieved: list[str], expected: list[str]) -> bool:
@@ -59,6 +84,8 @@ def _eval_config(
     cap: int,
     dense_weight: int,
     k: int = 8,
+    multi: bool = False,
+    existing_paths: set[str] | None = None,
 ) -> dict:
     buckets = {
         "original": {"sub_any": 0, "sub_all": 0, "top": 0, "n": 0},
@@ -69,18 +96,29 @@ def _eval_config(
 
     for q in questions:
         q_set = q.get("set", "original")
-        results = search(
-            q["question"],
-            k=k,
-            config=cfg,
-            candidates=20,
-            max_per_para=cap,
-            hybrid=hybrid,
-            rrf_dense_weight=dense_weight,
-        )
+        sub_qs = q.get("sub_questions") or []
+        if multi and sub_qs:
+            sub_cfg = replace(cfg, rag_hybrid=hybrid, rag_max_per_para=cap)
+            results = search_multi(
+                [q["question"]] + list(sub_qs),
+                k=k,
+                config=sub_cfg,
+                max_per_para=cap,
+            )
+        else:
+            results = search(
+                q["question"],
+                k=k,
+                config=cfg,
+                candidates=20,
+                max_per_para=cap,
+                hybrid=hybrid,
+                rrf_dense_weight=dense_weight,
+            )
         ret = [r["para_path"] for r in results]
-        m_any = _sub_any(ret, q["expected_paras"])
-        m_all = _sub_all(ret, q["expected_paras"])
+        targets, _ = _resolve_expected_targets(q["expected_paras"], existing_paths or set())
+        m_any = _sub_any(ret, targets)
+        m_all = _sub_all(ret, targets)
         m_top = _top_all(ret, q["expected_paras"])
 
         b = buckets[q_set]
@@ -104,11 +142,86 @@ def _eval_config(
     return {"buckets": buckets, "misses": misses, "score": total_sub_any * 10 + total_top}
 
 
+def _eval_multi_comparison(
+    multi_questions: list[dict], cfg, k: int = 8
+) -> list[dict]:
+    """Compare single-query vs search_multi ALL-TOP-LEVEL hit rate for dense cap=4 and hybrid cap=3."""
+    configs = [
+        ("dense (cap=4)", False, 4),
+        ("hybrid (cap=3)", True, 3),
+    ]
+    rows: list[dict] = []
+    for label, hybrid, cap in configs:
+        sub_cfg = replace(cfg, rag_hybrid=hybrid, rag_max_per_para=cap)
+        single_hits = 0
+        multi_hits = 0
+        helped: list[int] = []
+        hurt: list[int] = []
+
+        for q in multi_questions:
+            s_res = search(
+                q["question"],
+                k=k,
+                config=cfg,
+                candidates=20,
+                max_per_para=cap,
+                hybrid=hybrid,
+                rrf_dense_weight=1,
+            )
+            m_res = search_multi(
+                [q["question"]] + list(q["sub_questions"]),
+                k=k,
+                config=sub_cfg,
+                max_per_para=cap,
+            )
+            s_top = _top_all([r["para_path"] for r in s_res], q["expected_paras"])
+            m_top = _top_all([r["para_path"] for r in m_res], q["expected_paras"])
+            single_hits += int(s_top)
+            multi_hits += int(m_top)
+            if not s_top and m_top:
+                helped.append(q["id"])
+            elif s_top and not m_top:
+                hurt.append(q["id"])
+
+        rows.append(
+            {
+                "label": label,
+                "n": len(multi_questions),
+                "single_hits": single_hits,
+                "multi_hits": multi_hits,
+                "helped": helped,
+                "hurt": hurt,
+            }
+        )
+    return rows
+
+
 def main() -> None:
     """Run k=8 ablation varying hybrid, max_per_para, and rrf_dense_weight."""
+    parser = argparse.ArgumentParser(description="Run retrieval ablation evaluation.")
+    parser.add_argument(
+        "--multi",
+        action="store_true",
+        help="Use search_multi with sub_questions for multi-paragraph questions.",
+    )
+    args = parser.parse_args()
+
     cfg = load_config()
     questions = json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
     answerable = [q for q in questions if q.get("answerable", True)]
+    existing_paths = {
+        str(rec.get("para_path", ""))
+        for rec in _load_chunks_cached(str(DEFAULT_CHUNKS_PATH))
+        if rec.get("para_path")
+    }
+    all_fallback_paths: set[str] = set()
+    for q in answerable:
+        _, fb = _resolve_expected_targets(q["expected_paras"], existing_paths)
+        all_fallback_paths.update(fb)
+    print(
+        f"Ancestor fallback needed for {len(all_fallback_paths)} expected path(s): "
+        f"{sorted(all_fallback_paths)}"
+    )
 
     grid: list[tuple[str, bool, int, int]] = []
     for cap in (2, 3, 4, 0):
@@ -121,7 +234,16 @@ def main() -> None:
 
     rows: list[tuple[str, dict]] = []
     for label, hybrid, cap, wt in grid:
-        res = _eval_config(answerable, cfg, hybrid=hybrid, cap=cap, dense_weight=wt, k=8)
+        res = _eval_config(
+            answerable,
+            cfg,
+            hybrid=hybrid,
+            cap=cap,
+            dense_weight=wt,
+            k=8,
+            multi=args.multi,
+            existing_paths=existing_paths,
+        )
         rows.append((label, res))
 
     header = (
@@ -164,6 +286,23 @@ def main() -> None:
             f"- **Q{m['id']} ({m['set']})**: expected=`{m['expected']}` | retrieved=`{m['retrieved']}`"
         )
 
+    multi_questions = [q for q in answerable if q.get("sub_questions")]
+    multi_rows = _eval_multi_comparison(multi_questions, cfg, k=8)
+    multi_lines = [
+        "| Config (k=8, Multi-Para Only) | Single ALL-TOP-LEVEL | Multi ALL-TOP-LEVEL | Helped | Hurt |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for mr in multi_rows:
+        helped_str = ", ".join(f"Q{qid}" for qid in mr["helped"]) or "(none)"
+        hurt_str = ", ".join(f"Q{qid}" for qid in mr["hurt"]) or "(none)"
+        multi_lines.append(
+            f"| {mr['label']} | {_pct(mr['single_hits'], mr['n'])} | "
+            f"{_pct(mr['multi_hits'], mr['n'])} | {helped_str} | {hurt_str} |"
+        )
+    multi_table_str = "\n".join(multi_lines)
+    print(f"\n{multi_table_str}")
+
+    report_lines.extend(["", "## Multi-Paragraph Questions: Single vs search_multi (k=8)", "", multi_table_str])
     REPORT_PATH.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
 
 

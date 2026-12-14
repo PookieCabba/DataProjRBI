@@ -11,6 +11,7 @@
     "question": "What is the minimum transaction threshold that triggers Customer Due Diligence for a walk-in customer?",
     "expected_answer": "An occasional transaction equal to or exceeding ₹50,000 (single or connected) or any international money transfer triggers CIP/CDD.",
     "expected_paras": ["5(2)(v)", "21(2)", "21(5)"],
+    "sub_questions": ["walk-in customer CDD 50000", "occasional transaction definition"],
     "answerable": true
   },
   {
@@ -25,6 +26,7 @@
     "question": "Are accounts opened via non-face-to-face Aadhaar OTP e-KYC allowed to operate indefinitely without full KYC?",
     "expected_answer": "No; they cannot operate beyond 1 year unless full CDD (Para 23) or V-CIP (Paras 26-27) is completed, failing which deposit accounts must be closed immediately.",
     "expected_paras": ["25(6)", "25(7)"],
+    "sub_questions": ["Aadhaar OTP e-KYC 1 year", "non-face-to-face OTP account closure"],
     "answerable": true
   },
   {
@@ -67,6 +69,7 @@
     "question": "Can banks debit-freeze a customer's account merely because it filed an STR with FIU-IND?",
     "expected_answer": "No; Para 54 prohibits restricting account operations merely because an STR was filed, though a debit hold may be placed under Para 68 SOP for a highly suspicious transaction/account with senior approval and 7-day customer notice.",
     "expected_paras": ["54", "68(2)", "68(3)"],
+    "sub_questions": ["STR filing account restriction", "debit hold suspicious transaction SOP"],
     "answerable": true
   },
   {
@@ -74,6 +77,7 @@
     "question": "If a customer opens an account in Chennai using a passport showing a New Delhi address, and later updates their address during periodic KYC, how do the verification timelines differ?",
     "expected_answer": "At onboarding, a deemed OVD works temporarily, but an OVD with the current address must be submitted within 3 months; during periodic updation with only an address change, a self-declaration suffices and the bank verifies it via positive confirmation within 2 months.",
     "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "sub_questions": ["deemed OVD 3 months current address", "periodic KYC address self-declaration 2 months"],
     "answerable": true
   },
   {
@@ -81,6 +85,7 @@
     "question": "Under what conditions can a bank rely on CKYCR records instead of re-verifying identity, and which institution bears responsibility for identity verification?",
     "expected_answer": "Under Para 23 proviso (v) and Para 65(10), the bank downloads records via KYC Identifier without re-collecting documents unless data changed, is incomplete/expired, or EDD is needed; the RE that last uploaded/updated the CKYCR record remains responsible for identity/address verification.",
     "expected_paras": ["23", "65(10)"],
+    "sub_questions": ["CKYCR download KYC Identifier reliance", "CKYCR last uploading RE responsibility"],
     "answerable": true
   },
   {
@@ -88,6 +93,7 @@
     "question": "How do the rules treat non-face-to-face onboarding via V-CIP versus non-face-to-face onboarding without V-CIP (e.g., CKYCR/DigiLocker)?",
     "expected_answer": "Compliant V-CIP is treated on par with face-to-face CIP, whereas non-V-CIP non-face-to-face accounts (outside Para 25 OTP e-KYC) must be categorized as high-risk with enhanced monitoring, positive address confirmation before operations, and first credit from an existing KYC-complied account.",
     "expected_paras": ["5(2)(xvi)", "44(1)", "44(2)", "44(3)", "44(6)", "44"],
+    "sub_questions": ["V-CIP face-to-face CIP parity", "non-V-CIP non-face-to-face high risk"],
     "answerable": true
   },
   {
@@ -174,6 +180,7 @@
     "question": "Can a bank freeze an account just for filing an STR, or when can it put a debit hold?",
     "expected_answer": "No restriction merely for filing an STR; a debit hold applies under the highly suspicious transaction/account SOP with senior approval.",
     "expected_paras": ["54", "68(2)"],
+    "sub_questions": ["STR filing no restriction", "debit hold highly suspicious account"],
     "answerable": true
   },
   {
@@ -182,6 +189,7 @@
     "question": "How long do customers have to submit an updated OVD at onboarding vs positive confirmation during re-KYC address change?",
     "expected_answer": "3 months for current-address OVD at onboarding vs 2 months for positive confirmation during periodic updation.",
     "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "sub_questions": ["deemed OVD 3 months onboarding", "re-KYC address change positive confirmation 2 months"],
     "answerable": true
   },
   {
@@ -190,6 +198,7 @@
     "question": "When can a bank download CKYCR records instead of collecting fresh docs, and who is responsible for verifying identity?",
     "expected_answer": "Download via KYC Identifier unless data changed, is incomplete/expired, or EDD is needed; the last uploading RE remains responsible for identity/address verification.",
     "expected_paras": ["23", "65(10)"],
+    "sub_questions": ["CKYCR reliance KYC Identifier", "CKYCR uploading RE identity verification responsibility"],
     "answerable": true
   },
   {
@@ -198,6 +207,7 @@
     "question": "How is V-CIP treated compared to non-V-CIP non-face-to-face onboarding?",
     "expected_answer": "Compliant V-CIP is on par with face-to-face CIP; non-V-CIP non-face-to-face onboarding is high-risk with enhanced monitoring.",
     "expected_paras": ["5(2)(xvi)", "44(1)"],
+    "sub_questions": ["V-CIP definition face-to-face", "non-V-CIP non-face-to-face onboarding high risk"],
     "answerable": true
   },
   {
@@ -214,6 +224,7 @@
     "question": "walk-in customer CDD threshold",
     "expected_answer": "Equal to or exceeding ₹50,000 or international money transfer.",
     "expected_paras": ["5(2)(v)", "21(2)", "21(5)"],
+    "sub_questions": ["walk-in customer CDD 50000", "occasional transaction international transfer"],
     "answerable": true
   },
   {
@@ -230,6 +241,7 @@
     "question": "Aadhaar OTP e-KYC 1 year limit",
     "expected_answer": "Cannot operate beyond 1 year without full CDD or V-CIP.",
     "expected_paras": ["25(6)", "25(7)"],
+    "sub_questions": ["Aadhaar OTP e-KYC 1 year", "OTP e-KYC account closure"],
     "answerable": true
   },
   {
@@ -278,6 +290,7 @@
     "question": "STR filing account freeze",
     "expected_answer": "No restriction merely for filing STR; debit hold only under Para 68 SOP.",
     "expected_paras": ["54", "68(2)", "68(3)"],
+    "sub_questions": ["STR filing account restriction", "debit hold SOP 7 days notice"],
     "answerable": true
   },
   {
@@ -286,6 +299,7 @@
     "question": "deemed OVD address update timeline",
     "expected_answer": "3 months for current-address OVD at onboarding; 2 months positive confirmation at periodic KYC.",
     "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "sub_questions": ["deemed OVD 3 months", "periodic KYC positive confirmation 2 months"],
     "answerable": true
   },
   {
@@ -294,6 +308,7 @@
     "question": "CKYCR reliance and verification responsibility",
     "expected_answer": "Download via KYC Identifier; last uploading RE remains responsible for identity/address verification.",
     "expected_paras": ["23", "65(10)"],
+    "sub_questions": ["CKYCR reliance KYC Identifier", "CKYCR uploading RE responsibility"],
     "answerable": true
   },
   {
@@ -302,6 +317,7 @@
     "question": "V-CIP vs non-face-to-face onboarding",
     "expected_answer": "Compliant V-CIP on par with face-to-face CIP; non-V-CIP non-face-to-face is high-risk.",
     "expected_paras": ["5(2)(xvi)", "44(1)", "44(2)", "44(3)", "44(6)", "44"],
+    "sub_questions": ["V-CIP face-to-face CIP", "non-V-CIP non-face-to-face high risk"],
     "answerable": true
   },
   {

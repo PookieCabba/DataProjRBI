@@ -142,3 +142,47 @@ def test_expand_siblings_score_gating() -> None:
     assert "44(2)" in paths and "44(3)" in paths
     assert "25(4)" not in paths
 
+
+def test_search_multi_round_robin_dedup_and_cap(monkeypatch) -> None:
+    """search_multi merges round-robin, deduplicates by id, and applies max_per_para cap."""
+    from config import Config
+    from pathlib import Path
+    from rag.retriever import search_multi
+
+    fake_rankings = {
+        "q1": [
+            {"id": "c1", "para_path": "42(1)", "pages": "42", "text": "t1", "dense_score": 0.9},
+            {"id": "c2", "para_path": "42(2)", "pages": "42", "text": "t2", "dense_score": 0.85},
+            {"id": "c3", "para_path": "42(3)", "pages": "43", "text": "t3", "dense_score": 0.8},
+        ],
+        "q2": [
+            {"id": "c2", "para_path": "42(2)", "pages": "42", "text": "t2", "dense_score": 0.88},
+            {"id": "c4", "para_path": "65(2)", "pages": "65", "text": "t4", "dense_score": 0.84},
+            {"id": "c5", "para_path": "23(1)", "pages": "25", "text": "t5", "dense_score": 0.79},
+        ],
+    }
+
+    captured_ks: list[int] = []
+
+    def fake_search(q: str, k: int | None = None, config: Config | None = None) -> list[dict]:
+        captured_ks.append(k or 0)
+        return fake_rankings[q]
+
+    monkeypatch.setattr("rag.retriever.search", fake_search)
+
+    cfg = Config(
+        gemini_api_key="k",
+        llm_provider="gemini",
+        llm_model="m",
+        db_path=Path("data/nl2sql.db"),
+        max_rows=500,
+        query_timeout_seconds=10,
+        rag_top_k=8,
+        rag_max_per_para=2,
+    )
+
+    res = search_multi(["q1", "q2"], config=cfg)
+    assert captured_ks == [10, 10]
+    # Round-robin order: c1 (q1[0]), c2 (q2[0]), c2 (q1[1] dup), c4 (q2[1]), c3 (q1[2] capped by max_per_para=2 for 42), c5 (q2[2])
+    assert [r["id"] for r in res] == ["c1", "c2", "c4", "c5"]
+

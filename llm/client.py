@@ -15,7 +15,9 @@ DEFAULT_LOG_PATH = Path("logs/llm_calls.jsonl")
 MAX_ATTEMPTS = 3
 BACKOFF_SECONDS = 1.0
 
-ProviderFn = Callable[[Config, str, str, float], str]
+_drop_optional_gemini_settings = False
+
+ProviderFn = Callable[[Config, str, str, float, int | None], str]
 
 
 def _is_auth_error(exc: errors.APIError) -> bool:
@@ -33,26 +35,64 @@ def _is_retryable_error(exc: Exception) -> bool:
     return isinstance(exc, (TimeoutError, ConnectionError, OSError))
 
 
+def _is_invalid_argument_400(exc: errors.APIError) -> bool:
+    """Return True if the Gemini APIError is a 400 INVALID_ARGUMENT."""
+    code = getattr(exc, "code", None)
+    status = str(getattr(exc, "status", "")).upper()
+    msg = str(exc).upper()
+    return code == 400 and (status == "INVALID_ARGUMENT" or "INVALID_ARGUMENT" in msg)
+
+
 def _call_gemini(
     config: Config,
     system_prompt: str,
     user_prompt: str,
     temperature: float,
+    max_output_tokens: int | None = None,
 ) -> str:
     """Call the Google Gemini API using the ``google-genai`` SDK."""
+    global _drop_optional_gemini_settings
     if not config.gemini_api_key:
         raise ValueError("Missing GEMINI_API_KEY. Set it in .env before calling Gemini.")
 
     client = genai.Client(api_key=config.gemini_api_key)
-    gen_config = types.GenerateContentConfig(
-        system_instruction=system_prompt,
-        temperature=temperature,
-    )
-    response = client.models.generate_content(
-        model=config.llm_model,
-        contents=user_prompt,
-        config=gen_config,
-    )
+    base_kwargs: dict[str, object] = {
+        "system_instruction": system_prompt,
+        "temperature": temperature,
+    }
+    gen_kwargs = dict(base_kwargs)
+    sent_optional: list[str] = []
+
+    if not _drop_optional_gemini_settings:
+        if max_output_tokens is not None:
+            gen_kwargs["max_output_tokens"] = max_output_tokens
+            sent_optional.append("max_output_tokens")
+        if config.llm_thinking_budget is not None and hasattr(types, "ThinkingConfig"):
+            gen_kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_budget=config.llm_thinking_budget
+            )
+            sent_optional.append("thinking_config")
+
+    try:
+        response = client.models.generate_content(
+            model=config.llm_model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(**gen_kwargs),
+        )
+    except errors.APIError as exc:
+        if sent_optional and _is_invalid_argument_400(exc):
+            _drop_optional_gemini_settings = True
+            print(
+                f"Warning: Gemini returned 400 INVALID_ARGUMENT; dropping {', '.join(sent_optional)} for this session."
+            )
+            response = client.models.generate_content(
+                model=config.llm_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(**base_kwargs),
+            )
+        else:
+            raise
+
     return (response.text or "").strip()
 
 
@@ -89,6 +129,7 @@ def generate(
     temperature: float = 0.0,
     config: Config | None = None,
     log_path: Path = DEFAULT_LOG_PATH,
+    max_output_tokens: int | None = None,
 ) -> str:
     """Generate text from the configured LLM provider with retries and JSONL logging."""
     cfg = config or load_config()
@@ -102,7 +143,9 @@ def generate(
     last_exc: Exception | None = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            reply = provider_fn(cfg, system_prompt, user_prompt, temperature)
+            reply = provider_fn(
+                cfg, system_prompt, user_prompt, temperature, max_output_tokens
+            )
             _log_call(
                 log_path=log_path,
                 provider=cfg.llm_provider,

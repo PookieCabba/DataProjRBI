@@ -40,7 +40,7 @@ Instructions:
 - If the message is a short follow-up (fewer than 8 words, or starts with "and", "what about", "how about", "also", or refers back with "that"/"those"/"them"), keep the previous turn's route (shown as [route=...] on assistant turns) unless the new message clearly asks about something else; "standalone_question" must restate the earlier topic in full.
 - Anything not about the KYC/AML Directions or the customer table, including other RBI topics such as repo rate, other circulars, or general banking, is "out_of_scope".
 - Choose "both" only when the question needs a rule, threshold, or timeline from the Directions to define what to look for in the data; a plain count, list, or breakdown of our customers or database with no reference to a rule or the Directions is "data", even if it mentions senior citizens, minors, or risk.
-- For "rules" and "both", set "sub_questions" to at most 3 short keyword-style search queries (one per distinct topic) for retrieving relevant circular paragraphs. For all other routes, set "sub_questions" to [].
+- For "rules" and "both", set "sub_questions" to at most 3 short keyword-style search queries (one per distinct topic) for retrieving relevant circular paragraphs. For compound questions (joined by "or", "and", "versus", "when", "who ... and ..."), produce ONE "sub_question" per distinct part (max 3), each phrased with the vocabulary the Directions would use, so that each part is searched separately. For all other routes, set "sub_questions" to [].
 - Return ONLY a single valid JSON object with these exact keys:
   {{"route": "rules"|"data"|"both"|"smalltalk"|"out_of_scope", "standalone_question": "...", "sub_questions": ["..."], "reason": "..."}}
 
@@ -96,7 +96,13 @@ Examples:
     Output: {{"route": "out_of_scope", "standalone_question": "What is the current Cash Reserve Ratio (CRR) mandated by RBI?", "sub_questions": [], "reason": "Monetary policy / CRR is an RBI topic outside the KYC/AML Directions and customer table."}}
 
 16. Message: "Which corporate accounts in our table may need beneficial-owner threshold verification under the Directions?"
-    Output: {{"route": "both", "standalone_question": "Which corporate accounts in our table may need beneficial-owner threshold verification under the Directions?", "sub_questions": ["beneficial owner threshold corporate"], "reason": "Needs the beneficial-owner rule/threshold from the Directions applied to non-individual customer rows."}}"""
+    Output: {{"route": "both", "standalone_question": "Which corporate accounts in our table may need beneficial-owner threshold verification under the Directions?", "sub_questions": ["beneficial owner threshold corporate"], "reason": "Needs the beneficial-owner rule/threshold from the Directions applied to non-individual customer rows."}}
+
+17. Message: "What are the enhanced due diligence requirements for Politically Exposed Persons and correspondent banking relationships?"
+    Output: {{"route": "rules", "standalone_question": "What are the enhanced due diligence requirements for Politically Exposed Persons and correspondent banking relationships?", "sub_questions": ["Politically Exposed Persons PEP enhanced due diligence", "correspondent banking relationship approval"], "reason": "Compound question covering two distinct RBI KYC rules."}}
+
+18. Message: "How do domestic wire transfer originator rules differ versus cross-border wire transfers?"
+    Output: {{"route": "rules", "standalone_question": "How do domestic wire transfer originator rules differ versus cross-border wire transfers?", "sub_questions": ["domestic wire transfer originator information", "cross-border wire transfer originator beneficiary"], "reason": "Compound question comparing two distinct wire transfer rules."}}"""
 
 
 def _strip_samples(schema_text: str) -> str:
