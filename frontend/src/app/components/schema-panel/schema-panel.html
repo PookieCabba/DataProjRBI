@@ -1,0 +1,29 @@
+<section class="sidebar-section">
+  <div class="schema-header">
+    <h3 class="sidebar-title">
+      <mat-icon>storage</mat-icon>
+      Schema
+    </h3>
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Refresh schema"
+      [disabled]="loading()"
+      (click)="refresh.emit()"
+    >
+      <mat-icon>refresh</mat-icon>
+    </button>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    <p class="muted">Loading schema...</p>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (!schemaText()) {
+    <p class="muted">No schema metadata available.</p>
+  } @else {
+    <pre class="schema-pre">{{ schemaText() }}</pre>
+  }
+</section>
+

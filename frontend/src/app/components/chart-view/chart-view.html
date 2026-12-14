@@ -1,0 +1,22 @@
+@if (loading() || error() || (chart() && chart()!.spec.chart !== 'none')) {
+  <mat-card class="chart-card">
+    <mat-card-header>
+      <mat-icon mat-card-avatar class="card-icon">bar_chart</mat-icon>
+      <mat-card-title>{{ chart()?.spec?.title || 'Chart' }}</mat-card-title>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        <p class="muted">Preparing visualization...</p>
+      } @else if (error() || renderError()) {
+        <p class="error-text">{{ error() || renderError() }}</p>
+      } @else if (!chart() || chart()!.spec.chart === 'none') {
+        <p class="muted">No chart available for this result.</p>
+      } @else {
+        <div #chartContainer class="chart-container"></div>
+      }
+    </mat-card-content>
+  </mat-card>
+}
+

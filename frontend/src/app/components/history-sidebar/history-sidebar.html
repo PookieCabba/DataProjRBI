@@ -1,0 +1,21 @@
+<section class="sidebar-section">
+  <h3 class="sidebar-title">
+    <mat-icon>history</mat-icon>
+    History
+  </h3>
+
+  @if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (items().length === 0) {
+    <p class="muted">No questions asked yet in this session.</p>
+  } @else {
+    <mat-nav-list class="history-list">
+      @for (item of items(); track $index) {
+        <a mat-list-item (click)="onSelect(item)" [class.disabled]="loading()">
+          <span matListItemTitle class="history-item-text">{{ item }}</span>
+        </a>
+      }
+    </mat-nav-list>
+  }
+</section>
+

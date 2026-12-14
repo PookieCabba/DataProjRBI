@@ -1,0 +1,55 @@
+<mat-card class="question-card">
+  <mat-card-content>
+    <mat-form-field appearance="outline" class="question-field">
+      <mat-label>Ask a question about the customer database</mat-label>
+      <textarea
+        matInput
+        rows="3"
+        maxlength="500"
+        [ngModel]="questionText()"
+        (ngModelChange)="questionText.set($event)"
+        (keydown)="onKeydown($event)"
+        [disabled]="loading()"
+        placeholder="e.g. How many senior citizens live in each pincode?"
+      ></textarea>
+      <mat-hint>Press Ctrl/Cmd + Enter to submit</mat-hint>
+      <mat-hint align="end">{{ questionText().length }}/500</mat-hint>
+    </mat-form-field>
+
+    @if (error()) {
+      <p class="inline-error">{{ error() }}</p>
+    }
+
+    <div class="actions-row">
+      <div class="examples">
+        <span class="examples-label">Examples:</span>
+        <mat-chip-set aria-label="Example questions">
+          @for (example of examples; track example) {
+            <mat-chip
+              [disabled]="loading() || disabled()"
+              (click)="selectExample(example)"
+            >
+              {{ example }}
+            </mat-chip>
+          }
+        </mat-chip-set>
+      </div>
+
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        [disabled]="loading() || disabled() || !questionText().trim()"
+        (click)="onSubmit()"
+      >
+        <mat-icon>send</mat-icon>
+        Ask
+      </button>
+    </div>
+  </mat-card-content>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+  }
+</mat-card>
+

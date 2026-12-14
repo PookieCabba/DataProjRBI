@@ -1,0 +1,59 @@
+<mat-card class="table-card">
+  <mat-card-header class="table-header">
+    <mat-icon mat-card-avatar class="card-icon">table_chart</mat-icon>
+    <mat-card-title>Results</mat-card-title>
+    <mat-card-subtitle>
+      {{ rowCount() }} {{ rowCount() === 1 ? 'row' : 'rows' }} returned
+      @if (isTruncated()) {
+        <span class="truncated-badge">Results truncated at {{ maxRowsCap() }} rows</span>
+      }
+    </mat-card-subtitle>
+
+    <div class="header-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="!canExport()"
+        (click)="exportCsv()"
+      >
+        <mat-icon>download</mat-icon>
+        Export CSV
+      </button>
+      @if (isTruncated()) {
+        <span class="export-note">Export contains the first {{ rowCount() }} rows only.</span>
+      }
+    </div>
+  </mat-card-header>
+
+  <mat-card-content>
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+      <p class="muted">Loading results...</p>
+    } @else if (error()) {
+      <p class="error-text">{{ error() }}</p>
+    } @else if (columns().length === 0 || rowCount() === 0) {
+      <p class="muted">No matching rows returned.</p>
+    } @else {
+      <div class="table-scroll">
+        <table mat-table [dataSource]="dataSource" class="results-mat-table">
+          @for (col of columns(); track col) {
+            <ng-container [matColumnDef]="col">
+              <th mat-header-cell *matHeaderCellDef>{{ col }}</th>
+              <td mat-cell *matCellDef="let element">{{ formatCell(element[col]) }}</td>
+            </ng-container>
+          }
+
+          <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns()"></tr>
+        </table>
+      </div>
+
+      <mat-paginator
+        [pageSize]="10"
+        [pageSizeOptions]="[10, 25, 50]"
+        showFirstLastButtons
+        aria-label="Select page of results"
+      ></mat-paginator>
+    }
+  </mat-card-content>
+</mat-card>

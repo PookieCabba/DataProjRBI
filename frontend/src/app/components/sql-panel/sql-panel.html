@@ -1,0 +1,41 @@
+<mat-expansion-panel class="sql-panel">
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      <mat-icon class="panel-icon">code</mat-icon>
+      Generated SQL
+    </mat-panel-title>
+    @if (attempts().length > 0) {
+      <mat-panel-description>
+        {{ attempts().length }} retry {{ attempts().length === 1 ? 'error' : 'errors' }}
+      </mat-panel-description>
+    }
+  </mat-expansion-panel-header>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+  } @else if (error()) {
+    <p class="error-text">{{ error() }}</p>
+  } @else if (!sql()) {
+    <p class="muted">No SQL query generated.</p>
+  } @else {
+    <div class="sql-header">
+      <button mat-stroked-button type="button" (click)="copySql()">
+        <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+        {{ copied() ? 'Copied' : 'Copy' }}
+      </button>
+    </div>
+    <pre class="sql-code"><code>{{ sql() }}</code></pre>
+
+    @if (attempts().length > 0) {
+      <div class="attempts-section">
+        <h4>Retry errors</h4>
+        <ul>
+          @for (err of attempts(); track $index) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+  }
+</mat-expansion-panel>
+

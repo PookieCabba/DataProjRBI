@@ -1,0 +1,42 @@
+.sidebar-section {
+  padding: 0.75rem 1rem;
+}
+
+.sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.history-list {
+  padding-top: 0;
+}
+
+.history-item-text {
+  font-size: 0.85rem;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+a.disabled {
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.muted {
+  margin: 0.25rem 0 0;
+  font-size: 0.825rem;
+  color: #64748b;
+  font-style: italic;
+}
+
+.error-text {
+  margin: 0.25rem 0 0;
+  font-size: 0.825rem;
+  color: #b71c1c;
+}
+

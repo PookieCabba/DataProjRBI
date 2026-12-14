@@ -1,0 +1,324 @@
+[
+  {
+    "id": 1,
+    "question": "What are the periodic KYC updation intervals for high, medium, and low-risk customers?",
+    "expected_answer": "High-risk customers must be updated at least once every 2 years, medium-risk every 8 years, and low-risk every 10 years from account opening or last updation.",
+    "expected_paras": ["42(1)"],
+    "answerable": true
+  },
+  {
+    "id": 2,
+    "question": "What is the minimum transaction threshold that triggers Customer Due Diligence for a walk-in customer?",
+    "expected_answer": "An occasional transaction equal to or exceeding ₹50,000 (single or connected) or any international money transfer triggers CIP/CDD.",
+    "expected_paras": ["5(2)(v)", "21(2)", "21(5)"],
+    "answerable": true
+  },
+  {
+    "id": 3,
+    "question": "How long must a bank preserve customer identification and transaction records?",
+    "expected_answer": "At least 5 years from the transaction date for transaction records and at least 5 years after the business relationship ends for identification/address records.",
+    "expected_paras": ["50(1)", "50(2)"],
+    "answerable": true
+  },
+  {
+    "id": 4,
+    "question": "Are accounts opened via non-face-to-face Aadhaar OTP e-KYC allowed to operate indefinitely without full KYC?",
+    "expected_answer": "No; they cannot operate beyond 1 year unless full CDD (Para 23) or V-CIP (Paras 26-27) is completed, failing which deposit accounts must be closed immediately.",
+    "expected_paras": ["25(6)", "25(7)"],
+    "answerable": true
+  },
+  {
+    "id": 5,
+    "question": "Within how many days must a bank upload a new customer's KYC records to CKYCR?",
+    "expected_answer": "Within 10 days of commencing an account-based relationship.",
+    "expected_paras": ["65(2)"],
+    "answerable": true
+  },
+  {
+    "id": 6,
+    "question": "What ownership thresholds define a Beneficial Owner for a company versus an unincorporated association?",
+    "expected_answer": "More than 10% of shares/capital/profits for companies vs. more than 15% of property/capital/profits for unincorporated associations or body of individuals.",
+    "expected_paras": ["5(1)(iv)"],
+    "answerable": true
+  },
+  {
+    "id": 7,
+    "question": "What happens when an account was opened for a minor and the customer becomes a major?",
+    "expected_answer": "The bank must obtain fresh photographs upon the minor becoming a major, ensure CDD documents meet current standards, and carry out fresh KYC wherever required.",
+    "expected_paras": ["42(3)(v)"],
+    "answerable": true
+  },
+  {
+    "id": 8,
+    "question": "How many advance intimations and post-due-date reminders must a bank send for periodic KYC updation?",
+    "expected_answer": "At least three advance intimations (including at least one by letter) before the due date, and at least three reminders (including at least one by letter) after the due date.",
+    "expected_paras": ["42(7)"],
+    "answerable": true
+  },
+  {
+    "id": 9,
+    "question": "What are the balance and credit caps on a Small Account?",
+    "expected_answer": "Maximum balance of ₹50,000 at any point, annual aggregate credits of ₹1,00,000, and monthly aggregate withdrawals/transfers of ₹10,000.",
+    "expected_paras": ["28(1)", "28(2)", "28(3)", "28"],
+    "answerable": true
+  },
+  {
+    "id": 10,
+    "question": "Can banks debit-freeze a customer's account merely because it filed an STR with FIU-IND?",
+    "expected_answer": "No; Para 54 prohibits restricting account operations merely because an STR was filed, though a debit hold may be placed under Para 68 SOP for a highly suspicious transaction/account with senior approval and 7-day customer notice.",
+    "expected_paras": ["54", "68(2)", "68(3)"],
+    "answerable": true
+  },
+  {
+    "id": 11,
+    "question": "If a customer opens an account in Chennai using a passport showing a New Delhi address, and later updates their address during periodic KYC, how do the verification timelines differ?",
+    "expected_answer": "At onboarding, a deemed OVD works temporarily, but an OVD with the current address must be submitted within 3 months; during periodic updation with only an address change, a self-declaration suffices and the bank verifies it via positive confirmation within 2 months.",
+    "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "answerable": true
+  },
+  {
+    "id": 12,
+    "question": "Under what conditions can a bank rely on CKYCR records instead of re-verifying identity, and which institution bears responsibility for identity verification?",
+    "expected_answer": "Under Para 23 proviso (v) and Para 65(10), the bank downloads records via KYC Identifier without re-collecting documents unless data changed, is incomplete/expired, or EDD is needed; the RE that last uploaded/updated the CKYCR record remains responsible for identity/address verification.",
+    "expected_paras": ["23", "65(10)"],
+    "answerable": true
+  },
+  {
+    "id": 13,
+    "question": "How do the rules treat non-face-to-face onboarding via V-CIP versus non-face-to-face onboarding without V-CIP (e.g., CKYCR/DigiLocker)?",
+    "expected_answer": "Compliant V-CIP is treated on par with face-to-face CIP, whereas non-V-CIP non-face-to-face accounts (outside Para 25 OTP e-KYC) must be categorized as high-risk with enhanced monitoring, positive address confirmation before operations, and first credit from an existing KYC-complied account.",
+    "expected_paras": ["5(2)(xvi)", "44(1)", "44(2)", "44(3)", "44(6)", "44"],
+    "answerable": true
+  },
+  {
+    "id": 14,
+    "question": "What exact monetary fine (in rupees) does RBI impose on a bank per day for delayed STR filing?",
+    "expected_answer": "Not answered in this document; Para 54 states each day's delay constitutes a separate violation, and Para 81 preserves statutory penalties, but exact fine amounts are governed by the PML Act/Banking Regulation Act rather than specified here.",
+    "expected_paras": [],
+    "answerable": false
+  },
+  {
+    "id": 15,
+    "question": "Does the document specify a minimum CIBIL credit score required to open a Small Account or low-risk savings account?",
+    "expected_answer": "Not answered in this document; CIBIL or credit bureau scores are never mentioned anywhere in the text.",
+    "expected_paras": [],
+    "answerable": false
+  },
+  {
+    "id": 16,
+    "set": "paraphrase",
+    "question": "How often do banks need to do re-KYC for high, medium, and low risk accounts?",
+    "expected_answer": "Every 2 years for high-risk, 8 years for medium-risk, and 10 years for low-risk customers.",
+    "expected_paras": ["42(1)"],
+    "answerable": true
+  },
+  {
+    "id": 17,
+    "set": "paraphrase",
+    "question": "What's the rupee limit where a walk-in customer needs full CDD?",
+    "expected_answer": "Transactions equal to or exceeding ₹50,000 (single or connected) or any international money transfer.",
+    "expected_paras": ["21(5)"],
+    "answerable": true
+  },
+  {
+    "id": 18,
+    "set": "paraphrase",
+    "question": "How many years must a bank keep customer ID and transaction records?",
+    "expected_answer": "At least 5 years from the transaction date and 5 years after the business relationship ends.",
+    "expected_paras": ["50(1)"],
+    "answerable": true
+  },
+  {
+    "id": 19,
+    "set": "paraphrase",
+    "question": "What's the deadline for uploading a new customer's KYC data to CKYCR?",
+    "expected_answer": "Within 10 days of commencing an account-based relationship.",
+    "expected_paras": ["65(2)"],
+    "answerable": true
+  },
+  {
+    "id": 20,
+    "set": "paraphrase",
+    "question": "What % ownership makes someone a BO in a company vs an unincorporated association?",
+    "expected_answer": "More than 10% for companies vs more than 15% for unincorporated associations.",
+    "expected_paras": ["5(1)(iv)"],
+    "answerable": true
+  },
+  {
+    "id": 21,
+    "set": "paraphrase",
+    "question": "What KYC steps are needed when a minor account holder turns 18?",
+    "expected_answer": "Obtain fresh photographs, ensure CDD documents meet current standards, and do fresh KYC if required.",
+    "expected_paras": ["42(3)(v)"],
+    "answerable": true
+  },
+  {
+    "id": 22,
+    "set": "paraphrase",
+    "question": "How many notices before and reminders after the re-KYC due date must banks send?",
+    "expected_answer": "At least 3 advance intimations before the due date and at least 3 reminders after (each including at least 1 letter).",
+    "expected_paras": ["42(7)"],
+    "answerable": true
+  },
+  {
+    "id": 23,
+    "set": "paraphrase",
+    "question": "What are the balance, annual credit, and monthly withdrawal caps on a Small Account?",
+    "expected_answer": "Max balance ₹50,000, annual credits ₹1,00,000, monthly withdrawals/transfers ₹10,000.",
+    "expected_paras": ["28"],
+    "answerable": true
+  },
+  {
+    "id": 24,
+    "set": "paraphrase",
+    "question": "Can a bank freeze an account just for filing an STR, or when can it put a debit hold?",
+    "expected_answer": "No restriction merely for filing an STR; a debit hold applies under the highly suspicious transaction/account SOP with senior approval.",
+    "expected_paras": ["54", "68(2)"],
+    "answerable": true
+  },
+  {
+    "id": 25,
+    "set": "paraphrase",
+    "question": "How long do customers have to submit an updated OVD at onboarding vs positive confirmation during re-KYC address change?",
+    "expected_answer": "3 months for current-address OVD at onboarding vs 2 months for positive confirmation during periodic updation.",
+    "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "answerable": true
+  },
+  {
+    "id": 26,
+    "set": "paraphrase",
+    "question": "When can a bank download CKYCR records instead of collecting fresh docs, and who is responsible for verifying identity?",
+    "expected_answer": "Download via KYC Identifier unless data changed, is incomplete/expired, or EDD is needed; the last uploading RE remains responsible for identity/address verification.",
+    "expected_paras": ["23", "65(10)"],
+    "answerable": true
+  },
+  {
+    "id": 27,
+    "set": "paraphrase",
+    "question": "How is V-CIP treated compared to non-V-CIP non-face-to-face onboarding?",
+    "expected_answer": "Compliant V-CIP is on par with face-to-face CIP; non-V-CIP non-face-to-face onboarding is high-risk with enhanced monitoring.",
+    "expected_paras": ["5(2)(xvi)", "44(1)"],
+    "answerable": true
+  },
+  {
+    "id": 28,
+    "set": "short",
+    "question": "periodic KYC updation intervals",
+    "expected_answer": "High-risk 2 years, medium-risk 8 years, low-risk 10 years.",
+    "expected_paras": ["42(1)"],
+    "answerable": true
+  },
+  {
+    "id": 29,
+    "set": "short",
+    "question": "walk-in customer CDD threshold",
+    "expected_answer": "Equal to or exceeding ₹50,000 or international money transfer.",
+    "expected_paras": ["5(2)(v)", "21(2)", "21(5)"],
+    "answerable": true
+  },
+  {
+    "id": 30,
+    "set": "short",
+    "question": "record retention period",
+    "expected_answer": "At least 5 years from transaction date / end of business relationship.",
+    "expected_paras": ["50(1)", "50(2)"],
+    "answerable": true
+  },
+  {
+    "id": 31,
+    "set": "short",
+    "question": "Aadhaar OTP e-KYC 1 year limit",
+    "expected_answer": "Cannot operate beyond 1 year without full CDD or V-CIP.",
+    "expected_paras": ["25(6)", "25(7)"],
+    "answerable": true
+  },
+  {
+    "id": 32,
+    "set": "short",
+    "question": "CKYCR upload deadline",
+    "expected_answer": "Within 10 days of commencing an account-based relationship.",
+    "expected_paras": ["65(2)"],
+    "answerable": true
+  },
+  {
+    "id": 33,
+    "set": "short",
+    "question": "beneficial owner threshold",
+    "expected_answer": "More than 10% for companies, more than 15% for unincorporated associations.",
+    "expected_paras": ["5(1)(iv)"],
+    "answerable": true
+  },
+  {
+    "id": 34,
+    "set": "short",
+    "question": "minor turning major KYC",
+    "expected_answer": "Fresh photograph, current CDD standards, and fresh KYC if required.",
+    "expected_paras": ["42(3)(v)"],
+    "answerable": true
+  },
+  {
+    "id": 35,
+    "set": "short",
+    "question": "periodic KYC advance notices and reminders",
+    "expected_answer": "At least 3 advance intimations and 3 post-due-date reminders.",
+    "expected_paras": ["42(7)"],
+    "answerable": true
+  },
+  {
+    "id": 36,
+    "set": "short",
+    "question": "small account limits",
+    "expected_answer": "Max balance ₹50,000, annual credits ₹1,00,000, monthly withdrawals ₹10,000.",
+    "expected_paras": ["28(1)", "28(2)", "28(3)", "28"],
+    "answerable": true
+  },
+  {
+    "id": 37,
+    "set": "short",
+    "question": "STR filing account freeze",
+    "expected_answer": "No restriction merely for filing STR; debit hold only under Para 68 SOP.",
+    "expected_paras": ["54", "68(2)", "68(3)"],
+    "answerable": true
+  },
+  {
+    "id": 38,
+    "set": "short",
+    "question": "deemed OVD address update timeline",
+    "expected_answer": "3 months for current-address OVD at onboarding; 2 months positive confirmation at periodic KYC.",
+    "expected_paras": ["5(1)(xiv)", "42(3)(ii)"],
+    "answerable": true
+  },
+  {
+    "id": 39,
+    "set": "short",
+    "question": "CKYCR reliance and verification responsibility",
+    "expected_answer": "Download via KYC Identifier; last uploading RE remains responsible for identity/address verification.",
+    "expected_paras": ["23", "65(10)"],
+    "answerable": true
+  },
+  {
+    "id": 40,
+    "set": "short",
+    "question": "V-CIP vs non-face-to-face onboarding",
+    "expected_answer": "Compliant V-CIP on par with face-to-face CIP; non-V-CIP non-face-to-face is high-risk.",
+    "expected_paras": ["5(2)(xvi)", "44(1)", "44(2)", "44(3)", "44(6)", "44"],
+    "answerable": true
+  },
+  {
+    "id": 41,
+    "set": "short",
+    "question": "re-KYC frequency high medium low risk",
+    "expected_answer": "High-risk 2 years, medium-risk 8 years, low-risk 10 years.",
+    "expected_paras": ["42(1)"],
+    "answerable": true
+  },
+  {
+    "id": 42,
+    "set": "short",
+    "question": "debit hold suspicious transaction SOP",
+    "expected_answer": "Debit hold on high suspicion with senior approval and 7-day customer notice.",
+    "expected_paras": ["68(2)", "68(3)"],
+    "answerable": true
+  }
+]
+

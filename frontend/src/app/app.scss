@@ -1,0 +1,77 @@
+.app-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.app-title {
+  margin-left: 0.5rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.health-pill {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+
+  &.online {
+    background-color: #e8f5e9;
+    color: #1b5e20;
+  }
+
+  &.offline {
+    background-color: #ffebee;
+    color: #b71c1c;
+  }
+}
+
+.app-shell {
+  min-height: calc(100vh - 64px);
+  background-color: #f4f6f9;
+}
+
+.app-sidenav {
+  width: 310px;
+  max-width: 85vw;
+  background-color: #ffffff;
+  border-right: 1px solid #e2e8f0;
+}
+
+.app-content {
+  padding: 1.5rem 1rem;
+}
+
+.content-inner {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.error-card {
+  border-left: 4px solid #c62828;
+  background-color: #fff5f5;
+}
+
+.error-icon {
+  color: #c62828;
+  background-color: #ffebee;
+  border-radius: 50%;
+  padding: 6px;
+}
+
+.error-message {
+  margin: 0.75rem 0 0;
+  color: #7f1d1d;
+  line-height: 1.5;
+}
+
+@media (max-width: 768px) {
+  .app-content {
+    padding: 1rem 0.5rem;
+  }
+}

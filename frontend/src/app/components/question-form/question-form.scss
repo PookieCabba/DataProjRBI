@@ -1,0 +1,42 @@
+.question-card {
+  margin-bottom: 1rem;
+  overflow: hidden;
+}
+
+.question-field {
+  width: 100%;
+}
+
+.inline-error {
+  margin: 0.25rem 0 0.5rem;
+  color: #b71c1c;
+  font-size: 0.875rem;
+}
+
+.actions-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.examples {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.examples-label {
+  font-size: 0.8rem;
+  color: #546e7a;
+  font-weight: 500;
+}
+
+mat-chip {
+  cursor: pointer;
+}
+

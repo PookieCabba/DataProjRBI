@@ -1,0 +1,28 @@
+"S. No.","COLUMN_NAME","DATA_TYPE","DESCRIPTION","ENUMERATION","MDA Remarks"
+"7","CUSTOMER_NAME","TEXT","Customer name","","Bank shall provide Full Name of the customer corresponding to UCIC as on Bank records"
+"8","CUST_GENDER","TEXT","Customer Gender","M
+F
+T
+O","M: Male
+F: Female
+T: Transgender
+O: Other (Non-individual)"
+"14","DOB_DOI","DATE (DD-MM-YYYY)","Date of birth / Date of incorporation","Date in ""DD-MM-YYYY"" format.","Date of Birth for individuals, and 
+Date of Incorporation for Non-Individuals"
+"15","MINOR_FLAG","TEXT","Customer is minor or not","Y
+N
+NA","Bank shall report ""minor"" individual as maintained in their systems
+Y: If an individual customer is a minor.
+N: Otherwise
+NA: Not Applicable(For non-individual accounts)"
+"17","SENIOR_CITIZEN_FLAG","TEXT","Customer is a Senior Citizen or not","S
+SS
+N
+NA","An individual is classified as ""Senior Citizen"", if he/she has attained the age of 60 years or above as on reference date for the data. Bank shall report 
+S: If an individual customer is a senior citizen.
+SS: Super-senior citizen (if there is no sub-classification of Super Senior Citizen then mark them as Senior Citizen)
+N: Not a senior citizen or super senior citizen
+NA: Not Applicable (For non-individual accounts)"
+"38","MOBILE_NUMBER","TEXT","Mobile number ","-","Bank shall provide Mobile number registered with the Bank. If multiple mobile numbers are reported, provide the primary or main mobile Number of the customer that is being used for all the correspondence, alerts, OTPs etc. Zero or Country code or any special characters shall not be prefixed in this data field"
+"43","COM_AREA_PINCODE","TEXT","Communication Postal Code of the Area ","","Bank shall provide Communication Postal Code of the Area "
+"50","CUSTOMER_CREATION_DATE","DATE (DD-MM-YYYY)","Date of Customer Creation","-","Bank shall provide date of Customer creation"

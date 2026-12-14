@@ -1,0 +1,106 @@
+"""Application configuration loaded from environment variables."""
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+@dataclass(frozen=True)
+class Config:
+    """Validated runtime configuration for nl2sql."""
+
+    gemini_api_key: str
+    llm_provider: str
+    llm_model: str
+    db_path: Path
+    max_rows: int
+    query_timeout_seconds: int
+    embed_model: str = "BAAI/bge-small-en-v1.5"
+    chroma_dir: Path = Path("data/circular/chroma")
+    rag_top_k: int = 5
+    rag_min_score: float = 0.55
+    rag_candidates: int = 20
+    rag_max_per_para: int = 2
+    rag_hybrid: bool = False
+    rag_rrf_dense_weight: int = 1
+
+
+def _parse_positive_int(name: str, raw_value: str) -> int:
+    """Parse a positive integer environment variable with a clear error."""
+    try:
+        value = int(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {name} must be an integer, got {raw_value!r}.") from exc
+    if value <= 0:
+        raise ValueError(f"Environment variable {name} must be > 0, got {value}.")
+    return value
+
+
+def _parse_score(name: str, raw_value: str) -> float:
+    """Parse a float score threshold in [0.0, 1.0]."""
+    try:
+        value = float(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {name} must be a float, got {raw_value!r}.") from exc
+    if not (0.0 <= value <= 1.0):
+        raise ValueError(f"Environment variable {name} must be between 0.0 and 1.0, got {value}.")
+    return value
+
+
+def load_config(env_path: str | Path | None = None) -> Config:
+    """Load configuration from .env and environment variables.
+
+    Raises:
+        ValueError: If any required variable is missing or invalid.
+    """
+    load_dotenv(dotenv_path=env_path)
+
+    llm_provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+    llm_model = os.getenv("LLM_MODEL", "").strip()
+    gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    db_path_raw = os.getenv("DB_PATH", "data/nl2sql.db").strip()
+    max_rows_raw = os.getenv("MAX_ROWS", "500").strip()
+    timeout_raw = os.getenv("QUERY_TIMEOUT_SECONDS", "10").strip()
+    embed_model = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5").strip() or "BAAI/bge-small-en-v1.5"
+    chroma_dir_raw = os.getenv("CHROMA_DIR", "data/circular/chroma").strip() or "data/circular/chroma"
+    rag_top_k_raw = os.getenv("RAG_TOP_K", "5").strip() or "5"
+    rag_min_score_raw = os.getenv("RAG_MIN_SCORE", "0.55").strip() or "0.55"
+    rag_candidates_raw = os.getenv("RAG_CANDIDATES", "20").strip() or "20"
+    rag_max_per_para_raw = os.getenv("RAG_MAX_PER_PARA", "2").strip() or "2"
+    rag_hybrid_raw = os.getenv("RAG_HYBRID", "false").strip().lower()
+    rag_rrf_dense_weight_raw = os.getenv("RAG_RRF_DENSE_WEIGHT", "1").strip() or "1"
+
+    missing: list[str] = []
+    if not llm_model:
+        missing.append("LLM_MODEL")
+    if llm_provider == "gemini" and not gemini_api_key:
+        missing.append("GEMINI_API_KEY")
+    if not db_path_raw:
+        missing.append("DB_PATH")
+
+    if missing:
+        joined = ", ".join(missing)
+        raise ValueError(
+            f"Missing required environment variable(s): {joined}. "
+            "Copy .env.example to .env and set the required values."
+        )
+
+    return Config(
+        gemini_api_key=gemini_api_key,
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        db_path=Path(db_path_raw),
+        max_rows=_parse_positive_int("MAX_ROWS", max_rows_raw),
+        query_timeout_seconds=_parse_positive_int("QUERY_TIMEOUT_SECONDS", timeout_raw),
+        embed_model=embed_model,
+        chroma_dir=Path(chroma_dir_raw),
+        rag_top_k=_parse_positive_int("RAG_TOP_K", rag_top_k_raw),
+        rag_min_score=_parse_score("RAG_MIN_SCORE", rag_min_score_raw),
+        rag_candidates=_parse_positive_int("RAG_CANDIDATES", rag_candidates_raw),
+        rag_max_per_para=_parse_positive_int("RAG_MAX_PER_PARA", rag_max_per_para_raw),
+        rag_hybrid=rag_hybrid_raw in ("1", "true", "yes", "on"),
+        rag_rrf_dense_weight=_parse_positive_int("RAG_RRF_DENSE_WEIGHT", rag_rrf_dense_weight_raw),
+    )
+
