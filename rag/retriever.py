@@ -129,12 +129,16 @@ def reciprocal_rank_fusion(
     dense_weight: int = 1,
 ) -> list[dict[str, Any]]:
     """Merge dense and BM25 rankings using Reciprocal Rank Fusion (RRF)."""
-    scores: dict[tuple[str, str, str], float] = defaultdict(float)
-    by_key: dict[tuple[str, str, str], dict[str, Any]] = {}
-    dense_scores_by_key: dict[tuple[str, str, str], float] = {}
+    scores: dict[tuple[str, ...], float] = defaultdict(float)
+    by_key: dict[tuple[str, ...], dict[str, Any]] = {}
+    dense_scores_by_key: dict[tuple[str, ...], float] = {}
 
-    def _hit_key(hit: dict[str, Any]) -> tuple[str, str, str]:
+    def _hit_key(hit: dict[str, Any]) -> tuple[str, ...]:
+        chunk_id = str(hit.get("id") or hit.get("chunk_id") or "").strip()
+        if chunk_id:
+            return ("id", chunk_id)
         return (
+            "fallback",
             str(hit.get("para_path", "")),
             str(hit.get("pages", "")),
             str(hit.get("text", ""))[:60],

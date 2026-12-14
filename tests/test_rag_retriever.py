@@ -186,3 +186,29 @@ def test_search_multi_round_robin_dedup_and_cap(monkeypatch) -> None:
     # Round-robin order: c1 (q1[0]), c2 (q2[0]), c2 (q1[1] dup), c4 (q2[1]), c3 (q1[2] capped by max_per_para=2 for 42), c5 (q2[2])
     assert [r["id"] for r in res] == ["c1", "c2", "c4", "c5"]
 
+
+def test_rrf_uses_chunk_id_and_caps_fused_score() -> None:
+    """Hits with same para_path/pages/text[:60] but different ids stay separate and score <= max."""
+    from rag.retriever import reciprocal_rank_fusion
+
+    shared_text = "A" * 70
+    dense_hits = [
+        {"id": "c1", "para_path": "42(1)", "pages": "42", "text": shared_text + "1", "dense_score": 0.9},
+        {"id": "c2", "para_path": "42(1)", "pages": "42", "text": shared_text + "2", "dense_score": 0.85},
+        {"id": "c3", "para_path": "42(1)", "pages": "42", "text": shared_text + "3", "dense_score": 0.8},
+    ]
+    bm25_hits = [
+        {"id": "c3", "para_path": "42(1)", "pages": "42", "text": shared_text + "3"},
+        {"id": "c1", "para_path": "42(1)", "pages": "42", "text": shared_text + "1"},
+        {"id": "c2", "para_path": "42(1)", "pages": "42", "text": shared_text + "2"},
+    ]
+
+    rrf_k = 60
+    dense_weight = 2
+    max_possible = (dense_weight + 1) / (rrf_k + 1)
+    merged = reciprocal_rank_fusion(dense_hits, bm25_hits, rrf_k=rrf_k, dense_weight=dense_weight)
+
+    assert len(merged) == 3
+    assert {r["id"] for r in merged} == {"c1", "c2", "c3"}
+    assert all(r["fused_score"] <= max_possible + 1e-6 for r in merged)
+
