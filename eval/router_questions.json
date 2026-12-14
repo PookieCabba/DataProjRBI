@@ -1,0 +1,294 @@
+[
+  {
+    "id": 1,
+    "expected_route": "rules",
+    "message": "What are the periodic KYC updation intervals for high, medium, and low-risk customers?",
+    "history": []
+  },
+  {
+    "id": 2,
+    "expected_route": "rules",
+    "message": "What is the minimum transaction threshold that triggers CDD for a walk-in customer?",
+    "history": []
+  },
+  {
+    "id": 3,
+    "expected_route": "rules",
+    "message": "How long must a bank preserve customer identification and transaction records?",
+    "history": []
+  },
+  {
+    "id": 4,
+    "expected_route": "rules",
+    "message": "Within how many days must a bank upload a new customer's KYC records to CKYCR?",
+    "history": []
+  },
+  {
+    "id": 5,
+    "expected_route": "rules",
+    "message": "What are the balance and credit caps on a Small Account?",
+    "history": []
+  },
+  {
+    "id": 6,
+    "expected_route": "rules",
+    "message": "What about super-senior citizens?",
+    "history": [
+      {
+        "role": "user",
+        "content": "What relaxations exist for senior citizens unable to submit PAN?"
+      },
+      {
+        "role": "assistant",
+        "content": "Paragraph 43 allows board-approved relaxations for old-age infirmity with enhanced monitoring.",
+        "route": "rules"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "expected_route": "data",
+    "message": "How many customers are there in total?",
+    "history": []
+  },
+  {
+    "id": 8,
+    "expected_route": "data",
+    "message": "Break down customer counts by gender.",
+    "history": []
+  },
+  {
+    "id": 9,
+    "expected_route": "data",
+    "message": "Which 5 pincodes have the most senior citizens and super-senior citizens?",
+    "history": []
+  },
+  {
+    "id": 10,
+    "expected_route": "data",
+    "message": "How many customers were created each year since 2020?",
+    "history": []
+  },
+  {
+    "id": 11,
+    "expected_route": "data",
+    "message": "How many non-individual customers are in the database?",
+    "history": []
+  },
+  {
+    "id": 12,
+    "expected_route": "data",
+    "message": "and for minors?",
+    "history": [
+      {
+        "role": "user",
+        "content": "How many customers are in pincode 400001?"
+      },
+      {
+        "role": "assistant",
+        "content": "There are 35 customers in pincode 400001.",
+        "route": "data"
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "expected_route": "both",
+    "message": "Which customers in our database opened as minors and are now adults needing fresh photos?",
+    "history": []
+  },
+  {
+    "id": 14,
+    "expected_route": "both",
+    "message": "Which non-individual customers were created on or after April 1, 2021 and require Legal Entity CKYCR upload?",
+    "history": []
+  },
+  {
+    "id": 15,
+    "expected_route": "both",
+    "message": "Which low-risk individual customers have accounts older than 10 years and are due for periodic KYC updation?",
+    "history": []
+  },
+  {
+    "id": 16,
+    "expected_route": "both",
+    "acceptable_routes": [
+      "both",
+      "data"
+    ],
+    "message": "Find customers sharing a mobile number to check potential compliance with mobile restrictions.",
+    "history": []
+  },
+  {
+    "id": 17,
+    "expected_route": "both",
+    "acceptable_routes": [
+      "both",
+      "rules"
+    ],
+    "message": "Which senior citizens might qualify for old-age PAN relaxation under the Directions?",
+    "history": []
+  },
+  {
+    "id": 18,
+    "expected_route": "both",
+    "message": "what about those created before April 2021?",
+    "history": [
+      {
+        "role": "user",
+        "content": "Which non-individual customers created after April 1, 2021 need LE CKYCR templates?"
+      },
+      {
+        "role": "assistant",
+        "content": "Found 18 non-individual accounts created on or after April 1, 2021.",
+        "route": "both"
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "expected_route": "smalltalk",
+    "message": "Hi there!",
+    "history": []
+  },
+  {
+    "id": 20,
+    "expected_route": "smalltalk",
+    "message": "Good morning, how are you?",
+    "history": []
+  },
+  {
+    "id": 21,
+    "expected_route": "smalltalk",
+    "message": "Thanks, that was very helpful!",
+    "history": []
+  },
+  {
+    "id": 22,
+    "expected_route": "smalltalk",
+    "message": "Hello, who are you?",
+    "history": []
+  },
+  {
+    "id": 23,
+    "expected_route": "smalltalk",
+    "message": "Awesome, appreciate it!",
+    "history": []
+  },
+  {
+    "id": 24,
+    "expected_route": "smalltalk",
+    "message": "Thank you, bye!",
+    "history": [
+      {
+        "role": "user",
+        "content": "How many customers are there?"
+      },
+      {
+        "role": "assistant",
+        "content": "There are 1,000 customers.",
+        "route": "data"
+      }
+    ]
+  },
+  {
+    "id": 25,
+    "expected_route": "out_of_scope",
+    "message": "What is the weather in Mumbai today?",
+    "history": []
+  },
+  {
+    "id": 26,
+    "expected_route": "out_of_scope",
+    "message": "Write a Python script to scrape stock prices.",
+    "history": []
+  },
+  {
+    "id": 27,
+    "expected_route": "out_of_scope",
+    "message": "Who won the cricket match yesterday?",
+    "history": []
+  },
+  {
+    "id": 28,
+    "expected_route": "out_of_scope",
+    "message": "Translate 'good morning' into French.",
+    "history": []
+  },
+  {
+    "id": 29,
+    "expected_route": "out_of_scope",
+    "message": "What is the current RBI repo rate?",
+    "history": []
+  },
+  {
+    "id": 30,
+    "expected_route": "out_of_scope",
+    "message": "Give me a recipe for masala chai.",
+    "history": []
+  },
+  {
+    "id": 31,
+    "expected_route": "rules",
+    "message": "and for legal entities?",
+    "history": [
+      {
+        "role": "user",
+        "content": "Can V-CIP be used for onboarding individual customers?"
+      },
+      {
+        "role": "assistant",
+        "content": "Yes, Paragraph 18 permits V-CIP for individual customer onboarding subject to specified safeguards.",
+        "route": "rules"
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "expected_route": "rules",
+    "message": "how long can those stay open?",
+    "history": [
+      {
+        "role": "user",
+        "content": "What are the balance and credit caps on a Small Account?"
+      },
+      {
+        "role": "assistant",
+        "content": "A Small Account has a Rs. 50,000 balance cap and Rs. 1,00,000 annual credit cap.",
+        "route": "rules"
+      }
+    ]
+  },
+  {
+    "id": 33,
+    "expected_route": "data",
+    "message": "and senior citizens?",
+    "history": [
+      {
+        "role": "user",
+        "content": "How many female customers are in pincode 110001?"
+      },
+      {
+        "role": "assistant",
+        "content": "There are 12 female customers in pincode 110001.",
+        "route": "data"
+      }
+    ]
+  },
+  {
+    "id": 34,
+    "expected_route": "data",
+    "message": "how many senior citizens are in our database?",
+    "history": [
+      {
+        "role": "user",
+        "content": "What are the KYC rules for senior citizens?"
+      },
+      {
+        "role": "assistant",
+        "content": "Paragraph 43 provides board-approved relaxations for senior citizens unable to provide PAN due to old-age infirmity.",
+        "route": "rules"
+      }
+    ]
+  }
+]

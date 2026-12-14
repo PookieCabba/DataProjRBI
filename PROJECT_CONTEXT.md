@@ -60,3 +60,28 @@ nl2sql/
 ### Working Rules
 - Only do the step requested; do not build ahead.
 - Never run scripts that call a real LLM; always tell the user the exact commands to run and test.
+
+
+## Phase 2 standing rules and architecture
+
+### Standing Rules (for EVERY future task)
+- Do only the step requested.
+- Be brief (no code explanations; finish with the changed files and the exact commands to run).
+- Never run scripts that call a real LLM or load the embedding model unless explicitly asked.
+- Never open or print `*.jsonl` files, the PDF, or `data/circular/chroma`.
+- Tests use the mock LLM provider.
+- Every LLM call goes through `llm/client.py`.
+- Do not change Phase 1 modules or `rag/` except where the step says so.
+- Add `pytest` tests for new logic.
+
+### Architecture
+- `chat/router.py` -> `chat/orchestrator.py` dispatches to `rag.answerer` (rules), the data pipeline (data), or hybrid (both, step 2D).
+- `masking/` sits between database results and every LLM call (step 2C).
+- `api/main.py` exposes `/api/chat`.
+- `frontend/` has a chat screen.
+
+### Retrieval Settings (decided from evaluation)
+- Dense only (`RAG_HYBRID=false`)
+- `RAG_MAX_PER_PARA=4`
+- `RAG_TOP_K=8`
+- `RAG_MIN_SCORE` compared with the dense cosine score
