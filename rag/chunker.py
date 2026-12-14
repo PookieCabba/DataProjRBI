@@ -1,5 +1,6 @@
 """Structure-aware chunker for the RBI KYC Directions 2025 circular."""
 
+from bisect import bisect_right
 from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ from typing import Any
 
 DEFAULT_PAGES_PATH = Path("data/circular/pages.jsonl")
 DEFAULT_CHUNKS_PATH = Path("data/circular/chunks.jsonl")
-WORD_SPLIT_THRESHOLD = 350
+WORD_SPLIT_THRESHOLD = 330
 
 _CHAPTER_RE = re.compile(r"^Chapter\s+[IVX]+\s*[–-]\s*(.+)$", re.IGNORECASE)
 _SECTION_RE = re.compile(r"^([A-Z](?:\.\d+)?)\.\s+(.+)$|^([A-Z]\.\d+)\s+(.+)$")
@@ -26,9 +27,7 @@ _FOOTNOTE_START_RE = re.compile(
     re.IGNORECASE,
 )
 _REF_RE = re.compile(r"\bparagraphs?\s+(\d+[A-Z]?)\b", re.IGNORECASE)
-_ROMAN_CHECK_RE = re.compile(
-    r"^(?:[ivx]+[a-z]?)$", re.IGNORECASE
-)
+_ROMAN_CHECK_RE = re.compile(r"^(?:[ivx]+[a-z]?)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -46,12 +45,82 @@ class Chunk:
     refs: list[str]
     text: str
     embed_text: str
+    body_text: str = ""
 
 
 @dataclass
 class _LineItem:
     page: int
     text: str
+
+
+class DocumentPageIndex:
+    """Full document body text built from pages.jsonl with page-boundary offsets."""
+
+    def __init__(self, pages: list[dict[str, Any]], min_page: int = 3) -> None:
+        self._page_nums: list[int] = []
+        self._page_starts: list[int] = []
+        self._page_ends: list[int] = []
+        parts: list[str] = []
+        pos = 0
+
+        for rec in pages:
+            page_num = int(rec["page"])
+            if page_num < min_page:
+                continue
+            body_lines, _ = _split_page_footnotes(rec["clean_text"])
+            norm = re.sub(
+                r"\s+",
+                " ",
+                " ".join(line.strip() for line in body_lines if line.strip()),
+            ).strip()
+            start = pos
+            end = pos + len(norm)
+            self._page_nums.append(page_num)
+            self._page_starts.append(start)
+            self._page_ends.append(end)
+            parts.append(norm)
+            pos = end + 1
+
+        self.full_text = " ".join(parts)
+        self._cursor = 0
+
+    def page_at_offset(self, char_offset: int) -> int:
+        """Return the 1-indexed PDF page number containing ``char_offset``."""
+        idx = bisect_right(self._page_starts, char_offset) - 1
+        idx = max(0, min(idx, len(self._page_nums) - 1))
+        return self._page_nums[idx]
+
+    def locate_span(self, body_text: str, fallback_page: int) -> tuple[int, int]:
+        """Locate ``body_text`` in ``full_text`` and return ``(page_start, page_end)``."""
+        norm_body = re.sub(r"\s+", " ", body_text).strip()
+        if not norm_body:
+            return fallback_page, fallback_page
+
+        pos = self.full_text.find(norm_body, self._cursor)
+        if pos == -1:
+            pos = self.full_text.find(norm_body)
+        if pos == -1:
+            # Fallback if a section/chapter heading interrupted an unsplit block:
+            # match first 60 chars and last 60 chars of body_text.
+            head = norm_body[:60]
+            tail = norm_body[-60:]
+            start_pos = self.full_text.find(head, self._cursor)
+            if start_pos == -1:
+                start_pos = self.full_text.find(head)
+            if start_pos == -1:
+                return fallback_page, fallback_page
+            end_pos = self.full_text.find(tail, start_pos)
+            if end_pos == -1:
+                end_pos = start_pos + len(head) - 1
+            else:
+                end_pos = end_pos + len(tail) - 1
+            self._cursor = start_pos + 1
+            return self.page_at_offset(start_pos), self.page_at_offset(end_pos)
+
+        end_pos = pos + len(norm_body) - 1
+        self._cursor = pos + 1
+        return self.page_at_offset(pos), self.page_at_offset(end_pos)
 
 
 def _word_count(text: str) -> int:
@@ -85,8 +154,10 @@ def _make_chunk(
     annex: str | None,
     defined_term: str | None,
     text: str,
+    body_text: str | None = None,
 ) -> Chunk:
     cleaned = text.strip()
+    own_body = (body_text if body_text is not None else cleaned).strip()
     return Chunk(
         id=f"chunk_{index:04d}",
         para_path=para_path,
@@ -99,17 +170,16 @@ def _make_chunk(
         refs=_extract_refs(cleaned),
         text=cleaned,
         embed_text=_build_embed_text(chapter, section, para_path, cleaned),
+        body_text=own_body,
     )
 
 
 def _split_page_footnotes(clean_text: str) -> tuple[list[str], list[str]]:
     """Separate body lines from bottom-of-page amendment footnote lines."""
     lines = clean_text.splitlines()
-    # Find the earliest footnote marker near the bottom of the page.
     footnote_start_idx: int | None = None
     for idx, line in enumerate(lines):
         if _FOOTNOTE_START_RE.match(line.strip()):
-            # Only treat as bottom footnote if within last 10 lines of the page.
             if idx >= max(0, len(lines) - 10):
                 footnote_start_idx = idx
                 break
@@ -145,19 +215,30 @@ def _split_by_regex(
     groups: list[tuple[str, list[_LineItem]]] = []
     current_label: str | None = None
     current_lines: list[_LineItem] = []
+    in_alpha_sublist = False
 
     for item in lines:
         stripped = item.text.strip()
+        if roman_only and current_label is not None:
+            alpha_m = _SUBCLAUSE_ALPHA_RE.match(stripped)
+            if alpha_m and alpha_m.group(1) == "h":
+                in_alpha_sublist = True
+
         m = pattern.match(stripped)
         if m:
             label = m.group(1)
-            if roman_only and not _ROMAN_CHECK_RE.match(label):
-                pass
-            else:
+            is_valid = not roman_only or _ROMAN_CHECK_RE.match(label) is not None
+            if roman_only and in_alpha_sublist and label.lower() == "i":
+                # "(i)" immediately following "(a)".."(h)" is alphabetical, not Roman.
+                is_valid = False
+                in_alpha_sublist = False
+
+            if is_valid:
                 if current_label is not None:
                     groups.append((current_label, current_lines))
                 current_label = label
                 current_lines = [item]
+                in_alpha_sublist = False
                 continue
 
         if current_label is None:
@@ -175,18 +256,12 @@ def _join_lines(items: list[_LineItem]) -> str:
     return "\n".join(item.text for item in items if item.text.strip()).strip()
 
 
-def _page_span(items: list[_LineItem], fallback_page: int) -> tuple[int, int]:
-    if not items:
-        return fallback_page, fallback_page
-    pages = [item.page for item in items]
-    return min(pages), max(pages)
-
-
 def _chunk_para5(
     para_lines: list[_LineItem],
     chapter: str,
     section: str,
     start_index: int,
+    doc_index: DocumentPageIndex,
 ) -> list[Chunk]:
     """Chunk Paragraph 5 (Definitions) into one chunk per defined term."""
     chunks: list[Chunk] = []
@@ -199,11 +274,21 @@ def _chunk_para5(
             clause_lines, _SUBCLAUSE_ROMAN_RE, roman_only=True
         )
         if not term_groups:
-            full_text = f"{para_lead_text}\n{_join_lines(clause_lines)}".strip()
-            p_start, p_end = _page_span(clause_lines, para_lines[0].page)
+            own_body = _join_lines(clause_lines)
+            full_text = f"{para_lead_text}\n{own_body}".strip()
+            p_start, p_end = doc_index.locate_span(own_body, clause_lines[0].page)
             chunks.append(
                 _make_chunk(
-                    idx, f"5({clause_label})", chapter, section, p_start, p_end, None, None, full_text
+                    idx,
+                    f"5({clause_label})",
+                    chapter,
+                    section,
+                    p_start,
+                    p_end,
+                    None,
+                    None,
+                    full_text,
+                    body_text=own_body,
                 )
             )
             idx += 1
@@ -213,8 +298,9 @@ def _chunk_para5(
         prefix = "\n".join(part for part in (para_lead_text, clause_lead_text) if part)
         for term_label, term_lines in term_groups:
             term_name = _extract_defined_term(term_lines[0].text)
-            full_text = f"{prefix}\n{_join_lines(term_lines)}".strip()
-            p_start, p_end = _page_span(term_lines, para_lines[0].page)
+            own_body = _join_lines(term_lines)
+            full_text = f"{prefix}\n{own_body}".strip()
+            p_start, p_end = doc_index.locate_span(own_body, term_lines[0].page)
             chunks.append(
                 _make_chunk(
                     idx,
@@ -226,6 +312,7 @@ def _chunk_para5(
                     None,
                     term_name or None,
                     full_text,
+                    body_text=own_body,
                 )
             )
             idx += 1
@@ -239,23 +326,44 @@ def _chunk_standard_paragraph(
     chapter: str,
     section: str,
     start_index: int,
+    doc_index: DocumentPageIndex,
 ) -> list[Chunk]:
-    """Chunk a standard numbered paragraph, splitting at (1) then (i)/(a) if > ~350 words."""
+    """Chunk a standard numbered paragraph, splitting at (1) then (i)/(a) if > ~330 words."""
     full_text = _join_lines(para_lines)
-    p_start, p_end = _page_span(para_lines, para_lines[0].page)
+    fallback_page = para_lines[0].page
 
     if _word_count(full_text) <= WORD_SPLIT_THRESHOLD:
+        p_start, p_end = doc_index.locate_span(full_text, fallback_page)
         return [
             _make_chunk(
-                start_index, str(para_num), chapter, section, p_start, p_end, None, None, full_text
+                start_index,
+                str(para_num),
+                chapter,
+                section,
+                p_start,
+                p_end,
+                None,
+                None,
+                full_text,
+                body_text=full_text,
             )
         ]
 
     para_lead, clauses = _split_by_regex(para_lines, _CLAUSE_NUM_RE)
     if not clauses:
+        p_start, p_end = doc_index.locate_span(full_text, fallback_page)
         return [
             _make_chunk(
-                start_index, str(para_num), chapter, section, p_start, p_end, None, None, full_text
+                start_index,
+                str(para_num),
+                chapter,
+                section,
+                p_start,
+                p_end,
+                None,
+                None,
+                full_text,
+                body_text=full_text,
             )
         ]
 
@@ -266,26 +374,44 @@ def _chunk_standard_paragraph(
     for c_label, c_lines in clauses:
         c_body = _join_lines(c_lines)
         c_full = f"{para_lead_text}\n{c_body}".strip() if para_lead_text else c_body
-        c_start, c_end = _page_span(c_lines, p_start)
 
         if _word_count(c_full) <= WORD_SPLIT_THRESHOLD:
+            c_start, c_end = doc_index.locate_span(c_body, c_lines[0].page)
             chunks.append(
                 _make_chunk(
-                    idx, f"{para_num}({c_label})", chapter, section, c_start, c_end, None, None, c_full
+                    idx,
+                    f"{para_num}({c_label})",
+                    chapter,
+                    section,
+                    c_start,
+                    c_end,
+                    None,
+                    None,
+                    c_full,
+                    body_text=c_body,
                 )
             )
             idx += 1
             continue
 
-        # Try splitting at (i),(ii).. first; fallback to (a),(b).. if no Roman sub-clauses.
         c_lead, subclauses = _split_by_regex(c_lines, _SUBCLAUSE_ROMAN_RE, roman_only=True)
         if not subclauses:
             c_lead, subclauses = _split_by_regex(c_lines, _SUBCLAUSE_ALPHA_RE)
 
         if not subclauses:
+            c_start, c_end = doc_index.locate_span(c_body, c_lines[0].page)
             chunks.append(
                 _make_chunk(
-                    idx, f"{para_num}({c_label})", chapter, section, c_start, c_end, None, None, c_full
+                    idx,
+                    f"{para_num}({c_label})",
+                    chapter,
+                    section,
+                    c_start,
+                    c_end,
+                    None,
+                    None,
+                    c_full,
+                    body_text=c_body,
                 )
             )
             idx += 1
@@ -294,8 +420,9 @@ def _chunk_standard_paragraph(
         c_lead_text = _join_lines(c_lead)
         prefix = "\n".join(part for part in (para_lead_text, c_lead_text) if part)
         for s_label, s_lines in subclauses:
-            s_full = f"{prefix}\n{_join_lines(s_lines)}".strip()
-            s_start, s_end = _page_span(s_lines, c_start)
+            s_body = _join_lines(s_lines)
+            s_full = f"{prefix}\n{s_body}".strip()
+            s_start, s_end = doc_index.locate_span(s_body, s_lines[0].page)
             chunks.append(
                 _make_chunk(
                     idx,
@@ -307,6 +434,7 @@ def _chunk_standard_paragraph(
                     None,
                     None,
                     s_full,
+                    body_text=s_body,
                 )
             )
             idx += 1
@@ -318,6 +446,7 @@ def _chunk_annex(
     pages: list[dict[str, Any]],
     annex_name: str,
     start_index: int,
+    doc_index: DocumentPageIndex,
 ) -> list[Chunk]:
     """Chunk Annex-I or Annex-II using decimal/alphanumeric section numbering."""
     sections: list[tuple[str, list[_LineItem]]] = []
@@ -332,7 +461,7 @@ def _chunk_annex(
             if not stripped:
                 continue
             m = _ANNEX_HEADER_RE.match(stripped)
-            if m and "." in m.group(1) or (m and m.group(1).endswith("A")):
+            if (m and "." in m.group(1)) or (m and m.group(1).endswith("A")):
                 if current_lines:
                     sections.append((current_label, current_lines))
                 current_label = m.group(1)
@@ -352,13 +481,22 @@ def _chunk_annex(
     idx = start_index
     for label, sec_lines in sections:
         full_text = _join_lines(sec_lines)
-        p_start, p_end = _page_span(sec_lines, sec_lines[0].page)
         para_path = f"{annex_name} {label}"
 
         if _word_count(full_text) <= WORD_SPLIT_THRESHOLD:
+            p_start, p_end = doc_index.locate_span(full_text, sec_lines[0].page)
             chunks.append(
                 _make_chunk(
-                    idx, para_path, annex_name, "", p_start, p_end, annex_name, None, full_text
+                    idx,
+                    para_path,
+                    annex_name,
+                    "",
+                    p_start,
+                    p_end,
+                    annex_name,
+                    None,
+                    full_text,
+                    body_text=full_text,
                 )
             )
             idx += 1
@@ -366,9 +504,19 @@ def _chunk_annex(
 
         lead, subclauses = _split_by_regex(sec_lines, _SUBCLAUSE_ROMAN_RE, roman_only=True)
         if not subclauses:
+            p_start, p_end = doc_index.locate_span(full_text, sec_lines[0].page)
             chunks.append(
                 _make_chunk(
-                    idx, para_path, annex_name, "", p_start, p_end, annex_name, None, full_text
+                    idx,
+                    para_path,
+                    annex_name,
+                    "",
+                    p_start,
+                    p_end,
+                    annex_name,
+                    None,
+                    full_text,
+                    body_text=full_text,
                 )
             )
             idx += 1
@@ -376,8 +524,9 @@ def _chunk_annex(
 
         lead_text = _join_lines(lead)
         for s_label, s_lines in subclauses:
-            s_text = f"{lead_text}\n{_join_lines(s_lines)}".strip() if lead_text else _join_lines(s_lines)
-            s_start, s_end = _page_span(s_lines, p_start)
+            s_body = _join_lines(s_lines)
+            s_text = f"{lead_text}\n{s_body}".strip() if lead_text else s_body
+            s_start, s_end = doc_index.locate_span(s_body, s_lines[0].page)
             chunks.append(
                 _make_chunk(
                     idx,
@@ -389,6 +538,7 @@ def _chunk_annex(
                     annex_name,
                     None,
                     s_text,
+                    body_text=s_body,
                 )
             )
             idx += 1
@@ -397,7 +547,7 @@ def _chunk_annex(
 
 
 def _attach_footnotes(chunks: list[Chunk], page_footnotes: dict[int, list[str]]) -> list[Chunk]:
-    """Append each page's bottom amendment footnotes to the last chunk ending on that page."""
+    """Append each page's bottom amendment footnotes to the last chunk covering that page."""
     if not page_footnotes:
         return chunks
 
@@ -426,6 +576,7 @@ def _attach_footnotes(chunks: list[Chunk], page_footnotes: dict[int, list[str]])
             refs=_extract_refs(new_text),
             text=new_text,
             embed_text=_build_embed_text(c.chapter, c.section, c.para_path, new_text),
+            body_text=c.body_text,
         )
     return updated
 
@@ -441,6 +592,7 @@ def build_chunks(
             if line.strip():
                 pages.append(json.loads(line))
 
+    doc_index = DocumentPageIndex(pages, min_page=3)
     chunks: list[Chunk] = []
     page_footnotes: dict[int, list[str]] = {}
     idx = 1
@@ -449,8 +601,20 @@ def build_chunks(
     intro_pages = [p for p in pages if p["page"] == 3]
     if intro_pages:
         intro_text = intro_pages[0]["clean_text"].strip()
+        p_start, p_end = doc_index.locate_span(intro_text, 3)
         chunks.append(
-            _make_chunk(idx, "Introduction", "Introduction", "", 3, 3, None, None, intro_text)
+            _make_chunk(
+                idx,
+                "Introduction",
+                "Introduction",
+                "",
+                p_start,
+                p_end,
+                None,
+                None,
+                intro_text,
+                body_text=intro_text,
+            )
         )
         idx += 1
 
@@ -472,12 +636,24 @@ def build_chunks(
         if footnotes:
             page_footnotes[page_num] = footnotes
 
-        for raw_line in body_lines:
+        idx_line = 0
+        while idx_line < len(body_lines):
+            raw_line = body_lines[idx_line]
+            idx_line += 1
             stripped = raw_line.strip()
             if not stripped:
                 continue
 
             if _CHAPTER_RE.match(stripped):
+                if stripped.endswith(("-", "–")) and idx_line < len(body_lines):
+                    next_stripped = body_lines[idx_line].strip()
+                    if (
+                        next_stripped
+                        and not _TOP_PARA_RE.match(next_stripped)
+                        and not _SECTION_RE.match(next_stripped)
+                    ):
+                        stripped = f"{stripped} {next_stripped}"
+                        idx_line += 1
                 chapter = stripped
                 section = ""
                 continue
@@ -513,22 +689,22 @@ def build_chunks(
 
     for para_num, para_chap, para_sec, para_lines in parsed_paras:
         if para_num == 5:
-            para_chunks = _chunk_para5(para_lines, para_chap, para_sec, idx)
+            para_chunks = _chunk_para5(para_lines, para_chap, para_sec, idx, doc_index)
         else:
             para_chunks = _chunk_standard_paragraph(
-                para_num, para_lines, para_chap, para_sec, idx
+                para_num, para_lines, para_chap, para_sec, idx, doc_index
             )
         chunks.extend(para_chunks)
         idx += len(para_chunks)
 
     # Pages 77-90: Annex-I, Pages 91-103: Annex-II
     annex1_pages = [p for p in pages if 77 <= p["page"] <= 90]
-    annex1_chunks = _chunk_annex(annex1_pages, "Annex-I", idx)
+    annex1_chunks = _chunk_annex(annex1_pages, "Annex-I", idx, doc_index)
     chunks.extend(annex1_chunks)
     idx += len(annex1_chunks)
 
     annex2_pages = [p for p in pages if 91 <= p["page"] <= 103]
-    annex2_chunks = _chunk_annex(annex2_pages, "Annex-II", idx)
+    annex2_chunks = _chunk_annex(annex2_pages, "Annex-II", idx, doc_index)
     chunks.extend(annex2_chunks)
 
     chunks = _attach_footnotes(chunks, page_footnotes)
@@ -555,13 +731,3 @@ if __name__ == "__main__":
         f"max={max(word_counts)}"
     )
     print(f"Chunks over 500 words ({len(over_500)}): {over_500}")
-
-    for target in ("42(1)", "42(3)(v)", "50(1)", "65(2)"):
-        match = next((c for c in all_chunks if c.para_path == target), None)
-        print(f"\n=== Chunk {target} ===")
-        if match:
-            print(f"[pages {match.page_start}-{match.page_end} | {match.chapter} | {match.section}]")
-            print(match.text)
-        else:
-            print("NOT FOUND")
-

@@ -22,17 +22,16 @@ VALID_COVERAGE: frozenset[str] = frozenset({"full", "partial", "none"})
 ANSWERER_SYSTEM_PROMPT = """You are a banking compliance assistant answering questions about the RBI Commercial Banks – Know Your Customer Directions, 2025 (Updated as on November 27, 2026).
 
 Rules:
-- Answer ONLY from the provided excerpts. Do not use outside knowledge.
-- Cite each claim inline in the format [Para <para_path>, p. <pages>], for example [Para 42(3)(v), p. 43-44].
-- Set "coverage" to:
-  * "full" if the excerpts answer the entire question,
-  * "partial" if some parts of the question are answered by the excerpts and others are not (explicitly state in the answer which part is not covered),
-  * "none" if the excerpts do not contain the answer (set "answer" to: "The Directions do not specify this.").
-- Be concise and plain-spoken.
-- Never invent numbers, and never quote more than a short phrase from the excerpts.
+- First split the question into at most 4 distinct parts (usually 1 or 2).
+- Answer each part ONLY from the provided excerpts; set "covered" to false for any part the excerpts do not answer and state clearly in the answer what is not covered.
+- The final "answer" must address every part in order, be concise and plain-spoken, and never invent numbers or quote more than a short phrase.
+- Preserve conditions and qualifiers exactly (if, unless, provided that, where, subject to).
+- Never expand an abbreviation (RE, BO, CDD, EDD, CKYCR and similar) unless the excerpt itself gives the expansion; use the exact wording of the excerpts for defined terms.
+- End every sentence that states a rule with a citation tag like [Para 42(3)(v), p. 43].
 - Mention that the document is the "Updated as on November 27, 2026" version whenever giving thresholds or timelines.
+- Set "coverage" to "full" if all parts are covered, "partial" if some parts are covered, or "none" if no part is covered (in which case set "answer" to: "The Directions do not specify this.").
 - Return ONLY a single valid JSON object with this exact schema and nothing else:
-  {"answer": "<text>", "cited_paras": ["<para_path>", ...], "coverage": "full"|"partial"|"none"}"""
+  {"parts": [{"question_part": "...", "covered": true|false, "answer": "..."}], "answer": "...", "cited_paras": ["..."], "coverage": "full"|"partial"|"none"}"""
 
 
 def _format_pages(page_start: int, page_end: int) -> str:
@@ -113,12 +112,41 @@ def _build_user_prompt(question: str, chunks: list[dict[str, Any]]) -> str:
     return f"Excerpts:\n{joined}\n\nQuestion: {question.strip()}\nJSON:"
 
 
-def _parse_llm_json(raw: str) -> tuple[str, list[str], str]:
-    """Safely parse the LLM JSON response into ``(answer, cited_paras, coverage)``."""
+def _derive_coverage_from_parts(raw_parts: object) -> tuple[str | None, list[dict[str, Any]]]:
+    """Derive coverage from valid ``parts`` list, or return ``(None, [])`` if missing/malformed."""
+    if not isinstance(raw_parts, list) or not raw_parts:
+        return None, []
+
+    cleaned_parts: list[dict[str, Any]] = []
+    for item in raw_parts:
+        if not isinstance(item, dict) or not isinstance(item.get("covered"), bool):
+            return None, []
+        cleaned_parts.append(
+            {
+                "question_part": str(item.get("question_part", "")).strip(),
+                "covered": item["covered"],
+                "answer": str(item.get("answer", "")).strip(),
+            }
+        )
+
+    covered_flags = [p["covered"] for p in cleaned_parts]
+    if all(covered_flags):
+        return "full", cleaned_parts
+    if any(covered_flags):
+        return "partial", cleaned_parts
+    return "none", cleaned_parts
+
+
+def _parse_llm_json(raw: str) -> tuple[str, list[str], str, list[dict[str, Any]], bool]:
+    """Safely parse LLM JSON into ``(answer, cited_paras, coverage, parts, is_truncated)``."""
     cleaned = raw.strip()
     fence_match = _JSON_FENCE_RE.match(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()
+
+    # Strip opening fence if output was truncated before closing ```
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE).strip()
 
     try:
         parsed = json.loads(cleaned)
@@ -130,24 +158,29 @@ def _parse_llm_json(raw: str) -> tuple[str, list[str], str]:
                 if isinstance(raw_cited, list)
                 else []
             )
-            raw_cov = str(parsed.get("coverage", "")).strip().lower()
-            if raw_cov in VALID_COVERAGE:
-                coverage = raw_cov
-            elif "supported" in parsed:
-                coverage = "full" if bool(parsed["supported"]) else "none"
+            derived_cov, parts = _derive_coverage_from_parts(parsed.get("parts"))
+            if derived_cov is not None:
+                coverage = derived_cov
             else:
-                coverage = "none"
+                raw_cov = str(parsed.get("coverage", "")).strip().lower()
+                if raw_cov in VALID_COVERAGE:
+                    coverage = raw_cov
+                elif "supported" in parsed:
+                    coverage = "full" if bool(parsed["supported"]) else "none"
+                else:
+                    coverage = "none"
 
             if not answer_text:
                 answer_text = "The Directions do not specify this."
                 coverage = "none"
-            return answer_text, cited_paras, coverage
+            return answer_text, cited_paras, coverage, parts, False
     except json.JSONDecodeError:
-        pass
+        if cleaned.startswith("{"):
+            return "Unable to generate a complete answer (output truncated).", [], "error", [], True
 
     lower = cleaned.lower()
     coverage = "none" if ("do not specify" in lower or not cleaned) else "full"
-    return (cleaned or "The Directions do not specify this."), [], coverage
+    return (cleaned or "The Directions do not specify this."), [], coverage, [], False
 
 
 def normalize_citation(text: str) -> list[tuple[str, str | None]]:
@@ -231,6 +264,7 @@ def answer(
     if not retrieved or best_dense_score < cfg.rag_min_score:
         return {
             "answer": "The Directions do not specify this.",
+            "parts": [],
             "citations": [],
             "unverified_citations": [],
             "coverage": "none",
@@ -253,6 +287,7 @@ def answer(
     except Exception as exc:
         return {
             "answer": "Unable to generate an answer due to an LLM error.",
+            "parts": [],
             "citations": [],
             "unverified_citations": [],
             "coverage": "error",
@@ -261,7 +296,19 @@ def answer(
             "chunks_used": chunks_used,
         }
 
-    answer_text, cited_paras, coverage = _parse_llm_json(raw)
+    answer_text, cited_paras, coverage, parts, is_truncated = _parse_llm_json(raw)
+    if is_truncated:
+        return {
+            "answer": answer_text,
+            "parts": [],
+            "citations": [],
+            "unverified_citations": [],
+            "coverage": "error",
+            "supported": False,
+            "reason": "truncated",
+            "chunks_used": chunks_used,
+        }
+
     if best_dense_score < cfg.rag_min_score:
         coverage = "none"
         reason = "low_score"
@@ -278,6 +325,7 @@ def answer(
 
     return {
         "answer": answer_text,
+        "parts": parts,
         "citations": citations,
         "unverified_citations": unverified,
         "coverage": coverage,

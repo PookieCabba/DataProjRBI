@@ -16,10 +16,13 @@ from config import Config, load_config
 from rag.index import COLLECTION_NAME
 
 DEFAULT_CHUNKS_PATH = Path("data/circular/chunks.jsonl")
+MAX_EXPAND_TOTAL_WORDS = 1000
+MAX_EXPAND_GAP_FROM_BEST = 0.08
 _BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 _LEADING_NUM_RE = re.compile(r"^(\d+)")
 _ANNEX_GROUP_RE = re.compile(r"^(Annex-[IVX]+\s+\d+(?:\.\d+)?[A-Z]?)", re.IGNORECASE)
+_CLAUSE_LABEL_RE = re.compile(r"^(\d+)([A-Za-z]*)$")
 
 
 def _format_query(question: str, model_name: str) -> str:
@@ -52,20 +55,27 @@ def _get_chroma_client(chroma_dir: str) -> chromadb.PersistentClient:
 
 
 @lru_cache(maxsize=2)
-def _get_bm25_index(chunks_path_str: str) -> tuple[BM25Okapi, list[dict[str, Any]]]:
-    """Build and cache an in-memory BM25 index over chunks' embed_text."""
+def _load_chunks_cached(chunks_path_str: str) -> list[dict[str, Any]]:
+    """Load and cache chunk records from ``chunks.jsonl`` once per process."""
     chunks_file = Path(chunks_path_str)
+    if not chunks_file.exists():
+        return []
     records: list[dict[str, Any]] = []
-    corpus_tokens: list[list[str]] = []
-
     with chunks_file.open("r", encoding="utf-8") as fh:
         for line in fh:
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            records.append(rec)
-            corpus_tokens.append(_tokenize_bm25(rec.get("embed_text", rec.get("text", ""))))
+            if line.strip():
+                records.append(json.loads(line))
+    return records
 
+
+@lru_cache(maxsize=2)
+def _get_bm25_index(chunks_path_str: str) -> tuple[BM25Okapi, list[dict[str, Any]]]:
+    """Build and cache an in-memory BM25 index over chunks' embed_text."""
+    records = _load_chunks_cached(chunks_path_str)
+    corpus_tokens = [
+        _tokenize_bm25(rec.get("embed_text", rec.get("text", "")))
+        for rec in records
+    ]
     return BM25Okapi(corpus_tokens), records
 
 
@@ -263,6 +273,120 @@ def _search_bm25(
     return hits
 
 
+def _sibling_parent(para_path: str) -> tuple[str, str] | None:
+    """Return ``(top_level_num, parent_prefix)`` for expandable sub-clauses, or None."""
+    if not para_path or para_path.startswith(("Annex-", "Introduction", "5(")) or "-table" in para_path:
+        return None
+    last_open = para_path.rfind("(")
+    if last_open == -1 or not para_path.endswith(")"):
+        return None
+    top_m = _LEADING_NUM_RE.match(para_path)
+    if not top_m:
+        return None
+    return top_m.group(1), para_path[:last_open]
+
+
+def _clause_sort_key(para_path: str) -> tuple[int, str]:
+    """Sort sibling clauses naturally (e.g. (2) before (10))."""
+    last_open = para_path.rfind("(")
+    label = para_path[last_open + 1 : -1] if last_open != -1 else para_path
+    m = _CLAUSE_LABEL_RE.match(label)
+    if m:
+        return (int(m.group(1)), m.group(2))
+    return (10**6, label)
+
+
+def expand_siblings(
+    selected_hits: list[dict[str, Any]],
+    all_records: list[dict[str, Any]],
+    max_words_per_para: int = 450,
+    max_total_words: int = MAX_EXPAND_TOTAL_WORDS,
+    min_score: float = 0.75,
+    max_gap_from_best: float = MAX_EXPAND_GAP_FROM_BEST,
+    enabled: bool = True,
+) -> list[dict[str, Any]]:
+    """Expand top-level paragraphs having >=3 selected chunks and passing score gating."""
+    if not enabled or not selected_hits or not all_records:
+        return selected_hits
+
+    top_counts: dict[str, int] = defaultdict(int)
+    top_max_dense: dict[str, float] = {}
+    parent_order: list[tuple[str, str]] = []
+    seen_parents: set[tuple[str, str]] = set()
+    best_overall = max(
+        (float(h["dense_score"]) for h in selected_hits if h.get("dense_score") is not None),
+        default=0.0,
+    )
+
+    for hit in selected_hits:
+        info = _sibling_parent(str(hit.get("para_path", "")))
+        if info is None:
+            continue
+        top_num, _ = info
+        top_counts[top_num] += 1
+        d_score = hit.get("dense_score")
+        if d_score is not None:
+            val = float(d_score)
+            if top_num not in top_max_dense or val > top_max_dense[top_num]:
+                top_max_dense[top_num] = val
+        if info not in seen_parents:
+            seen_parents.add(info)
+            parent_order.append(info)
+
+    selected_paths = {str(h.get("para_path", "")) for h in selected_hits}
+    expanded_hits: list[dict[str, Any]] = [dict(h) for h in selected_hits]
+    total_extra_words = 0
+
+    for top_num, parent_prefix in parent_order:
+        if top_counts[top_num] < 3 or total_extra_words >= max_total_words:
+            continue
+        para_max = top_max_dense.get(top_num, 0.0)
+        if para_max < min_score or (best_overall - para_max) > max_gap_from_best:
+            continue
+
+        siblings = [
+            rec
+            for rec in all_records
+            if rec.get("para_path") not in selected_paths
+            and (_sibling_parent(str(rec.get("para_path", ""))) == (top_num, parent_prefix))
+        ]
+        siblings.sort(key=lambda r: _clause_sort_key(str(r.get("para_path", ""))))
+
+        para_extra_words = 0
+        for rec in siblings:
+            text = str(rec.get("text", ""))
+            words = len(text.split())
+            if para_extra_words + words > max_words_per_para:
+                continue
+            if total_extra_words + words > max_total_words:
+                break
+
+            pages = (
+                str(rec["pages"])
+                if "pages" in rec
+                else _format_pages(int(rec["page_start"]), int(rec["page_end"]))
+            )
+            expanded_hits.append(
+                {
+                    "id": str(rec.get("id", "")),
+                    "para_path": str(rec.get("para_path", "")),
+                    "pages": pages,
+                    "defined_term": str(rec.get("defined_term") or ""),
+                    "text": text,
+                    "dense_score": None,
+                    "fused_score": None,
+                    "score": None,
+                    "refs": list(rec.get("refs", [])),
+                    "expanded": True,
+                }
+            )
+            selected_paths.add(str(rec.get("para_path", "")))
+            para_extra_words += words
+            total_extra_words += words
+
+    return expanded_hits
+
+
 def search(
     question: str,
     k: int | None = None,
@@ -271,15 +395,21 @@ def search(
     max_per_para: int | None = None,
     hybrid: bool | None = None,
     rrf_dense_weight: int | None = None,
+    expand: bool | None = None,
+    expand_max_words: int | None = None,
+    expand_min_score: float | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
 ) -> list[dict[str, Any]]:
-    """Return top-k matching chunks with dense_score, fused_score, optional RRF, and diversification."""
+    """Return top-k matching chunks with optional RRF, diversification, and sibling expansion."""
     cfg = config or load_config()
     top_k = k if k is not None else cfg.rag_top_k
     num_candidates = candidates if candidates is not None else cfg.rag_candidates
     per_para_cap = max_per_para if max_per_para is not None else cfg.rag_max_per_para
     use_hybrid = hybrid if hybrid is not None else cfg.rag_hybrid
     dense_wt = rrf_dense_weight if rrf_dense_weight is not None else cfg.rag_rrf_dense_weight
+    use_expand = expand if expand is not None else cfg.rag_expand
+    exp_max_words = expand_max_words if expand_max_words is not None else cfg.rag_expand_max_words
+    exp_min_score = expand_min_score if expand_min_score is not None else cfg.rag_expand_min_score
 
     fetch_n = max(top_k, num_candidates) if per_para_cap > 0 or use_hybrid else top_k
     dense_hits, query_embedding = _search_dense(question, n_results=fetch_n, cfg=cfg)
@@ -299,6 +429,18 @@ def search(
     )
     if use_hybrid:
         _fill_missing_dense_scores(final_hits, query_embedding, cfg)
+
+    if use_expand:
+        all_records = _load_chunks_cached(str(chunks_path))
+        return expand_siblings(
+            final_hits,
+            all_records,
+            max_words_per_para=exp_max_words,
+            max_total_words=MAX_EXPAND_TOTAL_WORDS,
+            min_score=exp_min_score,
+            max_gap_from_best=MAX_EXPAND_GAP_FROM_BEST,
+            enabled=True,
+        )
     return final_hits
 
 

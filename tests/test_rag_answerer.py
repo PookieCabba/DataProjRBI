@@ -139,11 +139,13 @@ def test_answer_parses_fenced_json_and_fetches_refs(
 
 
 def test_parse_llm_json_fallback() -> None:
-    """Malformed JSON falls back cleanly without raising."""
-    ans, cited, coverage = _parse_llm_json("The Directions do not specify this.")
+    """Malformed non-JSON falls back cleanly without raising."""
+    ans, cited, coverage, parts, is_truncated = _parse_llm_json("The Directions do not specify this.")
     assert ans == "The Directions do not specify this."
     assert cited == []
     assert coverage == "none"
+    assert parts == []
+    assert is_truncated is False
 
 
 def test_empty_cited_paras_falls_back_to_inline_tags(
@@ -328,4 +330,100 @@ def test_llm_error_never_becomes_coverage_none(
     assert res["coverage"] == "error"
     assert res["supported"] is False
     assert res["reason"] == "error: 503 UNAVAILABLE"
+
+
+def test_parts_derives_partial_and_overrides_contradicting_coverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A two-part question with one uncovered part yields coverage='partial' even if model says 'full'."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    retrieved = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk every 2 years...",
+            "dense_score": 0.82,
+            "fused_score": 0.82,
+            "score": 0.82,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "parts": [
+                    {"question_part": "High-risk interval", "covered": True, "answer": "2 years."},
+                    {"question_part": "Fine amount", "covered": False, "answer": "Not specified."},
+                ],
+                "answer": "High-risk is 2 years [Para 42(1), p. 42]. Fine amount is not specified.",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        ),
+    )
+
+    res = answer("High-risk interval and fine?", config=_test_config(), chunks_path=chunks_file)
+    assert res["coverage"] == "partial"
+    assert res["supported"] is True
+    assert res["reason"] == "ok"
+    assert len(res["parts"]) == 2
+
+
+def test_malformed_parts_falls_back_and_truncated_json_detected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Malformed parts falls back to model coverage; unclosed JSON returns reason='truncated'."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    retrieved = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk every 2 years...",
+            "dense_score": 0.82,
+            "fused_score": 0.82,
+            "score": 0.82,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+
+    # Malformed parts (missing boolean covered) falls back to coverage='full'
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "parts": [{"question_part": "Q1"}],
+                "answer": "High-risk is 2 years [Para 42(1), p. 42].",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        ),
+    )
+    res_fallback = answer("High-risk interval?", config=_test_config(), chunks_path=chunks_file)
+    assert res_fallback["coverage"] == "full"
+    assert res_fallback["parts"] == []
+
+    # Truncated/unclosed JSON returns reason='truncated'
+    monkeypatch.setattr(
+        "rag.answerer.generate",
+        lambda *args, **kwargs: '```json\n{"parts": [{"question_part": "Q1", "covered": true',
+    )
+    res_trunc = answer("High-risk interval?", config=_test_config(), chunks_path=chunks_file)
+    assert res_trunc["reason"] == "truncated"
+    assert res_trunc["coverage"] == "error"
+    assert res_trunc["supported"] is False
+
+
+def test_system_prompt_forbids_ungrounded_abbreviation_expansion() -> None:
+    """System prompt instructs not to expand abbreviations unless given in the excerpt."""
+    from rag.answerer import ANSWERER_SYSTEM_PROMPT
+
+    assert "never expand an abbreviation" in ANSWERER_SYSTEM_PROMPT.lower()
+    assert "exact wording of the excerpts for defined terms" in ANSWERER_SYSTEM_PROMPT.lower()
 

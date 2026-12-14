@@ -25,6 +25,9 @@ class Config:
     rag_max_per_para: int = 2
     rag_hybrid: bool = False
     rag_rrf_dense_weight: int = 1
+    rag_expand: bool = True
+    rag_expand_max_words: int = 450
+    rag_expand_min_score: float = 0.75
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -71,6 +74,9 @@ def load_config(env_path: str | Path | None = None) -> Config:
     rag_max_per_para_raw = os.getenv("RAG_MAX_PER_PARA", "2").strip() or "2"
     rag_hybrid_raw = os.getenv("RAG_HYBRID", "false").strip().lower()
     rag_rrf_dense_weight_raw = os.getenv("RAG_RRF_DENSE_WEIGHT", "1").strip() or "1"
+    rag_expand_raw = os.getenv("RAG_EXPAND", "true").strip().lower()
+    rag_expand_max_words_raw = os.getenv("RAG_EXPAND_MAX_WORDS", "450").strip() or "450"
+    rag_expand_min_score_raw = os.getenv("RAG_EXPAND_MIN_SCORE", "0.75").strip() or "0.75"
 
     missing: list[str] = []
     if not llm_model:
@@ -102,5 +108,8 @@ def load_config(env_path: str | Path | None = None) -> Config:
         rag_max_per_para=_parse_positive_int("RAG_MAX_PER_PARA", rag_max_per_para_raw),
         rag_hybrid=rag_hybrid_raw in ("1", "true", "yes", "on"),
         rag_rrf_dense_weight=_parse_positive_int("RAG_RRF_DENSE_WEIGHT", rag_rrf_dense_weight_raw),
+        rag_expand=rag_expand_raw in ("1", "true", "yes", "on"),
+        rag_expand_max_words=_parse_positive_int("RAG_EXPAND_MAX_WORDS", rag_expand_max_words_raw),
+        rag_expand_min_score=_parse_score("RAG_EXPAND_MIN_SCORE", rag_expand_min_score_raw),
     )
 
