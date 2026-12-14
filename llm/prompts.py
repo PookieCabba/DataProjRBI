@@ -8,6 +8,7 @@ Rules:
 - Use only tables and columns present in the provided schema.
 - Use the allowed values listed in the schema exactly (for example: CUST_GENDER is 'M', 'F', 'T', or 'O'; MINOR_FLAG is 'Y', 'N', or 'NA'; SENIOR_CITIZEN_FLAG is 'S', 'SS', 'N', or 'NA').
 - Dates are stored as ISO text (YYYY-MM-DD), so use SQLite date functions such as date(), strftime(), and 'now' for date comparisons and grouping.
+- A "pincode prefix" means the first 3 digits of COM_AREA_PINCODE (SUBSTR(COM_AREA_PINCODE, 1, 3)) unless the user states another length.
 - If the question cannot be answered using the provided schema, output exactly: CANNOT_ANSWER
 
 Examples:
@@ -47,6 +48,14 @@ FROM customer
 WHERE CUST_GENDER = 'O'
   AND CUSTOMER_CREATION_DATE >= date('now', '-3 years')
 ORDER BY CUSTOMER_CREATION_DATE DESC
+
+Question: Count non-individual customers per pincode prefix.
+SQL:
+SELECT SUBSTR(COM_AREA_PINCODE, 1, 3) AS pincode_prefix, COUNT(*) AS customer_count
+FROM customer
+WHERE CUST_GENDER = 'O'
+GROUP BY pincode_prefix
+ORDER BY customer_count DESC
 """
 
 

@@ -1,8 +1,11 @@
 """Intent router for dispatching user messages to rules, data, both, smalltalk, or out_of_scope."""
 
 import json
+import logging
 import re
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from config import Config, load_config
 from db.schema import get_schema_text
@@ -45,46 +48,46 @@ Instructions:
   {{"route": "rules"|"data"|"both"|"smalltalk"|"out_of_scope", "standalone_question": "...", "sub_questions": ["..."], "reason": "..."}}
 
 Examples:
-1. Message: "What are the periodic KYC updation intervals for high-risk customers?"
-   Output: {{"route": "rules", "standalone_question": "What are the periodic KYC updation intervals for high-risk customers?", "sub_questions": ["periodic KYC updation intervals high risk"], "reason": "Asks about RBI KYC policy intervals."}}
+1. Message: "What are the RBI rules for closing a dormant or inoperative bank account?"
+   Output: {{"route": "rules", "standalone_question": "What are the RBI rules for closing a dormant or inoperative bank account?", "sub_questions": ["dormant inoperative account closure"], "reason": "Asks about RBI KYC/account closure rules."}}
 
-2. Message: "How many customers are there by gender?"
-   Output: {{"route": "data", "standalone_question": "How many customers are there by gender?", "sub_questions": [], "reason": "Asks for a count grouped by CUST_GENDER in the customer table."}}
+2. Message: "Show the distribution of customer counts by gender and pincode."
+   Output: {{"route": "data", "standalone_question": "Show the distribution of customer counts by gender and pincode.", "sub_questions": [], "reason": "Asks for a count grouped by CUST_GENDER and COM_AREA_PINCODE in the customer table."}}
 
-3. Message: "Which customers in our database are overdue for periodic KYC updation?"
-   Output: {{"route": "both", "standalone_question": "Which customers in our database are overdue for periodic KYC updation?", "sub_questions": ["periodic KYC updation intervals"], "reason": "Needs KYC updation rule intervals applied to CUSTOMER_CREATION_DATE."}}
+3. Message: "Which dormant accounts in our database need customer re-activation under the Directions?"
+   Output: {{"route": "both", "standalone_question": "Which dormant accounts in our database need customer re-activation under the Directions?", "sub_questions": ["dormant inoperative account reactivation"], "reason": "Needs dormant-account reactivation rules applied to customer records."}}
 
-4. History: [{{"role": "user", "content": "How many senior citizens are in Mumbai?"}}, {{"role": "assistant", "content": "There are 42 senior citizens."}}]
-   Message: "and for minors?"
-   Output: {{"route": "data", "standalone_question": "How many minors are in Mumbai?", "sub_questions": [], "reason": "Follow-up about minor customer count in the database."}}
+4. History: [{{"role": "user", "content": "How many accounts were opened in Bengaluru?"}}, {{"role": "assistant", "content": "There are 42 accounts in Bengaluru.", "route": "data"}}]
+   Message: "and in Chennai?"
+   Output: {{"route": "data", "standalone_question": "How many accounts were opened in Chennai?", "sub_questions": [], "reason": "Follow-up about customer count in Chennai in the database."}}
 
-5. Message: "Explain V-CIP infrastructure rules and CKYCR upload deadlines."
-   Output: {{"route": "rules", "standalone_question": "Explain V-CIP infrastructure rules and CKYCR upload deadlines.", "sub_questions": ["V-CIP infrastructure standards", "CKYCR upload deadline"], "reason": "Two-part question about RBI KYC rules."}}
+5. Message: "Explain nominee registration rules and joint account operation guidelines."
+   Output: {{"route": "rules", "standalone_question": "Explain nominee registration rules and joint account operation guidelines.", "sub_questions": ["nominee registration rules", "joint account operation guidelines"], "reason": "Two-part question about RBI rules."}}
 
-6. Message: "Find non-individual customers created after April 1, 2021 who need LE CKYCR templates."
-   Output: {{"route": "both", "standalone_question": "Find non-individual customers created after April 1, 2021 who need LE CKYCR templates.", "sub_questions": ["Legal Entity CKYCR upload April 1 2021"], "reason": "Combines CKYCR LE rule with customer table query."}}
+6. Message: "Find joint accounts opened before 2015 that require fresh nominee verification."
+   Output: {{"route": "both", "standalone_question": "Find joint accounts opened before 2015 that require fresh nominee verification.", "sub_questions": ["joint account nominee verification"], "reason": "Combines nominee/joint-account rule with customer table query."}}
 
 7. Message: "Hi, thanks for the help!"
    Output: {{"route": "smalltalk", "standalone_question": "Hi, thanks for the help!", "sub_questions": [], "reason": "Conversational greeting/thanks."}}
 
-8. Message: "What is the weather in Mumbai today?"
-   Output: {{"route": "out_of_scope", "standalone_question": "What is the weather in Mumbai today?", "sub_questions": [], "reason": "Unrelated to KYC rules or customer data."}}
+8. Message: "What is the train schedule from Pune to Goa?"
+   Output: {{"route": "out_of_scope", "standalone_question": "What is the train schedule from Pune to Goa?", "sub_questions": [], "reason": "Unrelated to KYC rules or customer data."}}
 
-9. History: user: How many minors are in Mumbai? | assistant: [route=data] There are 24 minors in Mumbai.
-   Message: "what about senior citizens?"
-   Output: {{"route": "data", "standalone_question": "How many senior citizens are in Mumbai?", "sub_questions": [], "reason": "Short follow-up keeping the previous data route for senior citizens in Mumbai."}}
+9. History: user: How many accounts were opened in January 2024? | assistant: [route=data] There are 24 accounts opened in January 2024.
+   Message: "what about February 2024?"
+   Output: {{"route": "data", "standalone_question": "How many accounts were opened in February 2024?", "sub_questions": [], "reason": "Short follow-up keeping the previous data route for February 2024."}}
 
-10. History: user: What PAN relaxations exist for minors? | assistant: [route=rules] Paragraph 43/44 specifies guardian and Form 60 rules for minors.
-    Message: "what about senior citizens?"
-    Output: {{"route": "rules", "standalone_question": "What PAN relaxations exist for senior citizens?", "sub_questions": ["PAN relaxation senior citizens"], "reason": "Short follow-up keeping the previous rules route for senior citizens."}}
+10. History: user: What are the nominee rules for individual accounts? | assistant: [route=rules] Individual accounts may register one nominee.
+    Message: "what about joint accounts?"
+    Output: {{"route": "rules", "standalone_question": "What are the nominee rules for joint accounts?", "sub_questions": ["nominee rules joint accounts"], "reason": "Short follow-up keeping the previous rules route for joint accounts."}}
 
-11. History: user: What is the periodic KYC updation interval for low-risk customers? | assistant: [route=rules] Low-risk customers require periodic KYC updation every 10 years.
-    Message: "how many low-risk customers do we have in the database?"
-    Output: {{"route": "data", "standalone_question": "How many low-risk customers are in the customer database?", "sub_questions": [], "reason": "Follow-up clearly switches to a customer database count."}}
+11. History: user: What is the procedure for closing a joint account? | assistant: [route=rules] Joint account closure requires consent as per the operating mandate.
+    Message: "how many accounts were created per month in 2024?"
+    Output: {{"route": "data", "standalone_question": "How many accounts were created per month in 2024?", "sub_questions": [], "reason": "Follow-up clearly switches to a customer database monthly count."}}
 
-12. History: user: How many non-individual customers are in the database? | assistant: [route=data] There are 102 non-individual customers in the database.
-    Message: "what does the RBI circular say about CKYCR upload for them?"
-    Output: {{"route": "rules", "standalone_question": "What do the RBI KYC Directions say about CKYCR upload for non-individual customers?", "sub_questions": ["CKYCR upload non-individual legal entity"], "reason": "Follow-up clearly switches to RBI KYC rules for non-individual customers."}}
+12. History: user: How many corporate accounts are in the database? | assistant: [route=data] There are 102 corporate accounts in the database.
+    Message: "what does the circular say about account closure for those entities?"
+    Output: {{"route": "rules", "standalone_question": "What do the RBI KYC Directions say about account closure for corporate entities?", "sub_questions": ["account closure corporate entities"], "reason": "Follow-up clearly switches to RBI KYC rules for corporate account closure."}}
 
 13. Message: "Show the top 3 pincodes by count of senior citizen accounts."
     Output: {{"route": "data", "standalone_question": "Show the top 3 pincodes by count of senior citizen accounts.", "sub_questions": [], "reason": "Plain database aggregation on SENIOR_CITIZEN_FLAG and COM_AREA_PINCODE with no KYC rule needed."}}
@@ -210,6 +213,7 @@ def route_question(
             config=cfg,
         )
         return _parse_router_json(raw, cleaned_msg)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Router LLM/parsing failed; using fallback: %s", exc)
         return _fallback_result(cleaned_msg)
 

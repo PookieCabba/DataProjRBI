@@ -1,6 +1,7 @@
 """Pytest suite for SQL validation, read-only execution, and retry orchestration."""
 
 from pathlib import Path
+from llm.prompts import SQL_GENERATOR_SYSTEM_PROMPT
 
 import pytest
 
@@ -107,4 +108,10 @@ def test_broken_query_triggers_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     assert attempts[0]["error"] is not None
     assert attempts[1]["error"] is None
     assert "nonexistent_column" in calls[1]["user_prompt"]
+
+
+def test_sql_prompt_contains_pincode_prefix_rule() -> None:
+    """SQL generator prompt defines pincode prefix as SUBSTR(COM_AREA_PINCODE, 1, 3)."""
+    assert "SUBSTR(COM_AREA_PINCODE, 1, 3)" in SQL_GENERATOR_SYSTEM_PROMPT
+    assert "pincode prefix" in SQL_GENERATOR_SYSTEM_PROMPT.lower()
 

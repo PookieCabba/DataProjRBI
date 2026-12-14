@@ -1,20 +1,70 @@
 """FastAPI HTTP API exposing the nl2sql pipeline."""
 
+from collections import defaultdict, deque
 from datetime import date, datetime
 import json
 import math
+import threading
+import time
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
 
+from chat import orchestrator, sessions
 from config import load_config
 from db.schema import get_schema_text
 from pipeline.run import Result, answer_question
 
+MAX_REQUEST_BYTES = 16_384
+RATE_LIMIT_MAX_REQUESTS = 30
+RATE_LIMIT_WINDOW_SECONDS = 60.0
+
+_rate_lock = threading.Lock()
+_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+def reset_rate_limits() -> None:
+    """Clear in-memory rate limit buckets (for tests)."""
+    with _rate_lock:
+        _rate_buckets.clear()
+
+
 app = FastAPI(title="nl2sql API")
+
+
+@app.middleware("http")
+async def request_guards_middleware(request: Request, call_next: Any) -> Any:
+    """Enforce max request body size and per-IP rate limit (30 req/min)."""
+    content_len = request.headers.get("content-length")
+    if content_len is not None:
+        try:
+            if int(content_len) > MAX_REQUEST_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request payload too large."},
+                )
+        except ValueError:
+            pass
+
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    with _rate_lock:
+        bucket = _rate_buckets[client_ip]
+        cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= RATE_LIMIT_MAX_REQUESTS:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded (30 requests per minute)."},
+            )
+        bucket.append(now)
+
+    return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -35,6 +85,33 @@ class AskRequest(BaseModel):
     def _must_not_be_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Question must not be empty.")
+        return value.strip()
+
+
+class ChatRequest(BaseModel):
+    """Request body for POST /api/chat."""
+
+    session_id: str = Field(..., min_length=1, max_length=100)
+    message: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("session_id", "message")
+    @classmethod
+    def _must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Field must not be empty.")
+        return value.strip()
+
+
+class ResetChatRequest(BaseModel):
+    """Request body for POST /api/chat/reset."""
+
+    session_id: str = Field(..., min_length=1, max_length=100)
+
+    @field_validator("session_id")
+    @classmethod
+    def _must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("session_id must not be empty.")
         return value.strip()
 
 
@@ -119,3 +196,22 @@ def ask(payload: AskRequest) -> dict[str, Any]:
     cfg = load_config()
     result = answer_question(payload.question, config=cfg)
     return _serialize_result(result, max_rows=cfg.max_rows)
+
+
+@app.post("/api/chat")
+def chat(payload: ChatRequest) -> dict[str, Any]:
+    """Route and execute a chat turn, returning a JSON-safe ChatResponse."""
+    cfg = load_config()
+    result = orchestrator.handle(
+        session_id=payload.session_id,
+        message=payload.message,
+        config=cfg,
+    )
+    return result.to_dict()
+
+
+@app.post("/api/chat/reset")
+def chat_reset(payload: ResetChatRequest) -> dict[str, Any]:
+    """Clear in-memory conversation history for ``session_id``."""
+    cleared = sessions.reset_session(payload.session_id)
+    return {"status": "ok", "session_id": payload.session_id, "cleared": cleared}
