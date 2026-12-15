@@ -25,3 +25,41 @@ export interface AskResponse {
   error: string | null;
 }
 
+export interface Citation {
+  para_path: string;
+  pages: string;
+  excerpt: string;
+}
+
+export type ChatRoute = 'rules' | 'data' | 'both' | 'smalltalk' | 'out_of_scope' | string;
+
+export interface ChatResponse {
+  route: ChatRoute;
+  standalone_question: string;
+  answer: string;
+  coverage: 'full' | 'partial' | 'none' | 'error' | string;
+  reason: string;
+  citations: Citation[];
+  sql: string | null;
+  columns: string[];
+  rows: unknown[][];
+  row_count: number;
+  chart: ChartPayload | null;
+  attempts: string[];
+  error: string | null;
+  disclaimer: string;
+}
+
+export interface ChatResetResponse {
+  status: string;
+  session_id: string;
+  cleared: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  response?: ChatResponse;
+}
+

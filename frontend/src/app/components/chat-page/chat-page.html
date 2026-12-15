@@ -1,0 +1,71 @@
+<mat-sidenav-container class="chat-shell">
+  <mat-sidenav-content class="chat-main">
+    <div class="chat-header">
+      <div class="chat-header-text">
+        <h2 class="chat-title">KYC &amp; Analytics Assistant</h2>
+        <span class="chat-subtitle">Ask about RBI KYC Directions 2025 or query customer data</span>
+      </div>
+
+      <button
+        mat-stroked-button
+        type="button"
+        class="new-chat-btn"
+        [disabled]="loading() || resetting()"
+        (click)="onNewChat()"
+      >
+        <mat-icon>add_comment</mat-icon>
+        New chat
+      </button>
+    </div>
+
+    <app-message-list
+      class="chat-messages"
+      [messages]="messages()"
+      [loading]="loading()"
+      [error]="error()"
+      [selectedCitation]="selectedCitation()"
+      (selectExample)="sendMessage($event)"
+      (selectCitation)="onSelectCitation($event)"
+    />
+
+    <div class="chat-composer">
+      <mat-form-field appearance="outline" class="composer-field" subscriptSizing="dynamic">
+        <textarea
+          matInput
+          rows="2"
+          maxlength="500"
+          [ngModel]="draft()"
+          (ngModelChange)="draft.set($event)"
+          (keydown)="onKeydown($event)"
+          [disabled]="loading() || resetting()"
+          placeholder="Ask a question... (Enter to send, Shift+Enter for new line)"
+        ></textarea>
+      </mat-form-field>
+
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        class="send-btn"
+        [disabled]="loading() || resetting() || !draft().trim()"
+        (click)="sendMessage()"
+      >
+        <mat-icon>send</mat-icon>
+        Send
+      </button>
+    </div>
+  </mat-sidenav-content>
+
+  <mat-sidenav
+    position="end"
+    mode="side"
+    [opened]="selectedCitation() !== null"
+    class="source-sidenav"
+  >
+    <app-source-panel
+      [citation]="selectedCitation()"
+      (closePanel)="closeSourcePanel()"
+    />
+  </mat-sidenav>
+</mat-sidenav-container>
+

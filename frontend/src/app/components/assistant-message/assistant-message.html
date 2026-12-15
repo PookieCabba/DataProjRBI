@@ -1,0 +1,78 @@
+@let res = response();
+
+<mat-card class="assistant-card">
+  <div class="card-top-row">
+    <span class="route-badge" [class]="routeBadge().cssClass">
+      {{ routeBadge().label }}
+    </span>
+  </div>
+
+  <mat-card-content class="card-body">
+    @if (res.error && !isDataRoute()) {
+      <div class="inline-error">
+        <mat-icon class="inline-error-icon">error_outline</mat-icon>
+        <span>{{ res.error }}</span>
+      </div>
+    }
+
+    @if (isDataRoute()) {
+      <div class="data-panels">
+        <app-answer-panel
+          [explanation]="res.answer || null"
+          [loading]="false"
+          [error]="res.error"
+        />
+
+        @if (res.chart) {
+          <app-chart-view [chart]="res.chart" [loading]="false" />
+        }
+
+        @if (res.columns.length > 0 || res.row_count > 0 || !res.error) {
+          <app-results-table
+            [columns]="res.columns"
+            [rows]="res.rows"
+            [rowCount]="res.row_count"
+            [loading]="false"
+          />
+        }
+
+        @if (res.sql || res.attempts.length > 0) {
+          <app-sql-panel
+            [sql]="res.sql"
+            [attempts]="res.attempts"
+            [loading]="false"
+          />
+        }
+      </div>
+    } @else if (res.answer) {
+      <p class="answer-text">{{ res.answer }}</p>
+    }
+
+    @if (res.citations.length > 0) {
+      <div class="sources-section">
+        <span class="sources-label">Sources</span>
+        <mat-chip-set aria-label="Source citations">
+          @for (cite of res.citations; track $index) {
+            <app-source-chip
+              [citation]="cite"
+              [selected]="isCitationSelected(cite)"
+              (selectCitation)="selectCitation.emit($event)"
+            />
+          }
+        </mat-chip-set>
+      </div>
+    }
+
+    @if (coverageNote(); as note) {
+      <div class="coverage-note">
+        <mat-icon class="coverage-icon">info_outline</mat-icon>
+        <span>{{ note }}</span>
+      </div>
+    }
+
+    <p class="disclaimer-text">
+      {{ res.disclaimer || 'AI-generated; verify against the source Directions' }}
+    </p>
+  </mat-card-content>
+</mat-card>
+

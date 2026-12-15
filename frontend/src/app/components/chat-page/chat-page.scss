@@ -1,0 +1,88 @@
+.chat-shell {
+  height: calc(100vh - 113px);
+  background-color: #f4f6f9;
+}
+
+.chat-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.chat-header-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.chat-subtitle {
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.new-chat-btn {
+  flex-shrink: 0;
+}
+
+.chat-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  background-color: #ffffff;
+  border-top: 1px solid #e2e8f0;
+}
+
+.composer-field {
+  flex: 1 1 auto;
+}
+
+.send-btn {
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.source-sidenav {
+  width: 360px;
+  max-width: 90vw;
+  background-color: #ffffff;
+  border-left: 1px solid #e2e8f0;
+}
+
+@media (max-width: 768px) {
+  .chat-header {
+    padding: 0.625rem 0.75rem;
+  }
+
+  .chat-composer {
+    padding: 0.625rem 0.75rem;
+  }
+}
+

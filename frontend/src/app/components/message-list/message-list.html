@@ -1,0 +1,65 @@
+<div #scrollContainer class="message-list">
+  @if (messages().length === 0 && !loading()) {
+    <div class="empty-state">
+      <mat-icon class="empty-icon">forum</mat-icon>
+      <h2 class="empty-title">Ask about RBI KYC Directions or Customer Data</h2>
+      <p class="empty-subtitle">
+        Try one of these example questions to start a conversation:
+      </p>
+
+      <div class="example-groups">
+        <mat-chip-set aria-label="Example chat questions" class="example-chips">
+          @for (ex of examples; track ex.text) {
+            <mat-chip class="example-chip" (click)="selectExample.emit(ex.text)">
+              <span class="chip-tag" [class.tag-rules]="ex.category === 'Rules'">
+                {{ ex.category }}
+              </span>
+              {{ ex.text }}
+            </mat-chip>
+          }
+        </mat-chip-set>
+      </div>
+    </div>
+  }
+
+  @for (msg of messages(); track msg.id) {
+    @if (msg.role === 'user') {
+      <div class="message-row user-row">
+        <div class="user-bubble">{{ msg.content }}</div>
+      </div>
+    } @else if (msg.response) {
+      <div class="message-row assistant-row">
+        <app-assistant-message
+          class="assistant-wrapper"
+          [response]="msg.response"
+          [selectedCitation]="selectedCitation()"
+          (selectCitation)="selectCitation.emit($event)"
+        />
+      </div>
+    }
+  }
+
+  @if (loading()) {
+    <div class="message-row assistant-row">
+      <div class="typing-indicator" role="status" aria-label="Assistant is typing">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="typing-text">Thinking...</span>
+      </div>
+    </div>
+  }
+
+  @if (error(); as err) {
+    <mat-card class="error-card">
+      <mat-card-header>
+        <mat-icon mat-card-avatar class="error-icon">error_outline</mat-icon>
+        <mat-card-title>Unable to send message</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <p class="error-message">{{ err }}</p>
+      </mat-card-content>
+    </mat-card>
+  }
+</div>
+

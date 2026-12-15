@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { AskResponse } from '../models/api.models';
+import { AskResponse, ChatResetResponse, ChatResponse } from '../models/api.models';
 
 @Injectable({
   providedIn: 'root',
@@ -12,6 +12,19 @@ export class ApiService {
 
   ask(question: string): Observable<AskResponse> {
     return this.http.post<AskResponse>('/api/ask', { question });
+  }
+
+  chat(sessionId: string, message: string): Observable<ChatResponse> {
+    return this.http.post<ChatResponse>('/api/chat', {
+      session_id: sessionId,
+      message,
+    });
+  }
+
+  resetChat(sessionId: string): Observable<ChatResetResponse> {
+    return this.http.post<ChatResetResponse>('/api/chat/reset', {
+      session_id: sessionId,
+    });
   }
 
   getSchema(): Observable<{ schema_text: string }> {

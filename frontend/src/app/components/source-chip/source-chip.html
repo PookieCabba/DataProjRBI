@@ -1,0 +1,9 @@
+<mat-chip
+  class="source-chip"
+  [class.selected]="selected()"
+  (click)="onSelect()"
+>
+  <mat-icon matChipAvatar class="chip-icon">menu_book</mat-icon>
+  {{ label() }}
+</mat-chip>
+

@@ -1,12 +1,14 @@
 <mat-toolbar color="primary" class="app-toolbar">
-  <button
-    mat-icon-button
-    type="button"
-    aria-label="Toggle sidebar"
-    (click)="toggleSidebar()"
-  >
-    <mat-icon>menu</mat-icon>
-  </button>
+  @if (selectedTabIndex() === 0) {
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Toggle sidebar"
+      (click)="toggleSidebar()"
+    >
+      <mat-icon>menu</mat-icon>
+    </button>
+  }
 
   <span class="app-title">NL to SQL Analytics</span>
   <span class="spacer"></span>
@@ -18,71 +20,83 @@
   }
 </mat-toolbar>
 
-<mat-sidenav-container class="app-shell">
-  <mat-sidenav
-    mode="side"
-    [opened]="sidebarOpen()"
-    class="app-sidenav"
-  >
-    <app-history-sidebar
-      [items]="history()"
-      [loading]="loading()"
-      (selectQuestion)="onAsk($event)"
-    />
-    <mat-divider></mat-divider>
-    <app-schema-panel
-      [schemaText]="schemaText()"
-      [loading]="schemaLoading()"
-      [error]="schemaError()"
-      (refresh)="loadSchema()"
-    />
-  </mat-sidenav>
-
-  <mat-sidenav-content class="app-content">
-    <div class="content-inner">
-      <app-question-form
-        [loading]="loading()"
-        [initialQuestion]="selectedQuestion()"
-        (submitQuestion)="onAsk($event)"
-      />
-
-      @if (askError()) {
-        <mat-card class="error-card">
-          <mat-card-header>
-            <mat-icon mat-card-avatar class="error-icon">error_outline</mat-icon>
-            <mat-card-title>Unable to answer question</mat-card-title>
-          </mat-card-header>
-          <mat-card-content>
-            <p class="error-message">{{ askError() }}</p>
-          </mat-card-content>
-        </mat-card>
-      } @else if (result(); as res) {
-        <app-answer-panel
-          [explanation]="res.explanation"
-          [loading]="false"
-          [error]="res.error"
+<mat-tab-group
+  class="app-tabs"
+  [selectedIndex]="selectedTabIndex()"
+  (selectedIndexChange)="selectedTabIndex.set($event)"
+>
+  <mat-tab label="Ask">
+    <mat-sidenav-container class="app-shell">
+      <mat-sidenav
+        mode="side"
+        [opened]="sidebarOpen()"
+        class="app-sidenav"
+      >
+        <app-history-sidebar
+          [items]="history()"
+          [loading]="loading()"
+          (selectQuestion)="onAsk($event)"
         />
+        <mat-divider></mat-divider>
+        <app-schema-panel
+          [schemaText]="schemaText()"
+          [loading]="schemaLoading()"
+          [error]="schemaError()"
+          (refresh)="loadSchema()"
+        />
+      </mat-sidenav>
 
-        @if (res.chart) {
-          <app-chart-view
-            [chart]="res.chart"
-            [loading]="false"
+      <mat-sidenav-content class="app-content">
+        <div class="content-inner">
+          <app-question-form
+            [loading]="loading()"
+            [initialQuestion]="selectedQuestion()"
+            (submitQuestion)="onAsk($event)"
           />
-        }
 
-        <app-results-table
-          [columns]="res.columns"
-          [rows]="res.rows"
-          [rowCount]="res.row_count"
-          [loading]="false"
-        />
+          @if (askError()) {
+            <mat-card class="error-card">
+              <mat-card-header>
+                <mat-icon mat-card-avatar class="error-icon">error_outline</mat-icon>
+                <mat-card-title>Unable to answer question</mat-card-title>
+              </mat-card-header>
+              <mat-card-content>
+                <p class="error-message">{{ askError() }}</p>
+              </mat-card-content>
+            </mat-card>
+          } @else if (result(); as res) {
+            <app-answer-panel
+              [explanation]="res.explanation"
+              [loading]="false"
+              [error]="res.error"
+            />
 
-        <app-sql-panel
-          [sql]="res.sql"
-          [attempts]="res.attempts"
-          [loading]="false"
-        />
-      }
-    </div>
-  </mat-sidenav-content>
-</mat-sidenav-container>
+            @if (res.chart) {
+              <app-chart-view
+                [chart]="res.chart"
+                [loading]="false"
+              />
+            }
+
+            <app-results-table
+              [columns]="res.columns"
+              [rows]="res.rows"
+              [rowCount]="res.row_count"
+              [loading]="false"
+            />
+
+            <app-sql-panel
+              [sql]="res.sql"
+              [attempts]="res.attempts"
+              [loading]="false"
+            />
+          }
+        </div>
+      </mat-sidenav-content>
+    </mat-sidenav-container>
+  </mat-tab>
+
+  <mat-tab label="Chat">
+    <app-chat-page [sessionId]="chatSessionId" />
+  </mat-tab>
+</mat-tab-group>

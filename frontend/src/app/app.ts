@@ -4,10 +4,12 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatTabsModule } from '@angular/material/tabs';
 import { MatToolbarModule } from '@angular/material/toolbar';
 
 import { AnswerPanelComponent } from './components/answer-panel/answer-panel';
 import { ChartViewComponent } from './components/chart-view/chart-view';
+import { ChatPageComponent } from './components/chat-page/chat-page';
 import { HistorySidebarComponent } from './components/history-sidebar/history-sidebar';
 import { QuestionFormComponent } from './components/question-form/question-form';
 import { ResultsTableComponent } from './components/results-table/results-table';
@@ -16,6 +18,13 @@ import { SqlPanelComponent } from './components/sql-panel/sql-panel';
 import { AskResponse } from './models/api.models';
 import { ApiService } from './services/api.service';
 
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `session-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 @Component({
   imports: [
     MatButtonModule,
@@ -23,6 +32,7 @@ import { ApiService } from './services/api.service';
     MatDividerModule,
     MatIconModule,
     MatSidenavModule,
+    MatTabsModule,
     MatToolbarModule,
     QuestionFormComponent,
     AnswerPanelComponent,
@@ -31,6 +41,7 @@ import { ApiService } from './services/api.service';
     SqlPanelComponent,
     HistorySidebarComponent,
     SchemaPanelComponent,
+    ChatPageComponent,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',
@@ -38,6 +49,9 @@ import { ApiService } from './services/api.service';
 })
 export class App implements OnInit {
   private readonly api = inject(ApiService);
+
+  protected readonly chatSessionId = createSessionId();
+  protected readonly selectedTabIndex = signal<number>(0);
 
   protected readonly backendConnected = signal<boolean | null>(null);
   protected readonly sidebarOpen = signal<boolean>(true);
