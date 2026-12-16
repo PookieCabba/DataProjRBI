@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 import pandas as pd
 from pydantic import BaseModel, Field, field_validator
 
+from cache import clear_all_caches, get_all_cache_stats
 from chat import orchestrator, sessions
 from config import load_config
 from db.schema import get_schema_text
@@ -174,6 +175,7 @@ def _serialize_result(result: Result, max_rows: int) -> dict[str, Any]:
         "chart": chart_payload,
         "attempts": attempt_errors,
         "error": result.error,
+        "cache": result.cache,
     }
 
 
@@ -215,3 +217,25 @@ def chat_reset(payload: ResetChatRequest) -> dict[str, Any]:
     """Clear in-memory conversation history for ``session_id``."""
     cleared = sessions.reset_session(payload.session_id)
     return {"status": "ok", "session_id": payload.session_id, "cleared": cleared}
+
+
+@app.get("/api/cache/stats")
+def cache_stats() -> dict[str, Any]:
+    """Return in-memory or Hazelcast cache statistics."""
+    cfg = load_config()
+    stats = get_all_cache_stats(cfg)
+    return {
+        "enabled": cfg.cache_enabled,
+        "backend": stats.get("backend", cfg.cache_backend),
+        "max_entries": cfg.cache_max_entries,
+        "ttl_seconds": cfg.cache_ttl_seconds,
+        "caches": stats.get("maps", {}),
+    }
+
+
+@app.post("/api/cache/clear")
+def cache_clear() -> dict[str, Any]:
+    """Clear all caches."""
+    cfg = load_config()
+    cleared = clear_all_caches(cfg)
+    return {"status": "ok", "cleared": cleared}

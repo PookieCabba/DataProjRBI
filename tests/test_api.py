@@ -91,6 +91,7 @@ def test_ask_returns_expected_shape_with_mock_llm(monkeypatch: pytest.MonkeyPatc
         "chart",
         "attempts",
         "error",
+        "cache",
     }
     assert data["question"] == "Break down customer counts by gender."
     assert data["sql"].startswith("SELECT CUST_GENDER")

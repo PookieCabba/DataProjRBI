@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 import chromadb
@@ -14,8 +15,17 @@ COLLECTION_NAME = "kyc_directions"
 BATCH_SIZE = 64
 
 
+_LEADING_NUM_RE = re.compile(r"^(\d+)")
+
+
 def _format_pages(page_start: int, page_end: int) -> str:
     return str(page_start) if page_start == page_end else f"{page_start}-{page_end}"
+
+
+def _extract_top_level_para(para_path: str) -> str:
+    """Extract leading top-level paragraph number (e.g. '42(1)' -> '42'), or ''."""
+    match = _LEADING_NUM_RE.match(str(para_path).strip())
+    return match.group(1) if match else ""
 
 
 def build_index(
@@ -65,6 +75,7 @@ def build_index(
             metadatas=[
                 {
                     "para_path": rec["para_path"],
+                    "top_level_para": _extract_top_level_para(rec["para_path"]),
                     "chapter": rec["chapter"],
                     "section": rec["section"],
                     "page_start": int(rec["page_start"]),

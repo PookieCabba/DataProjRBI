@@ -2,20 +2,37 @@
 
 import argparse
 import json
+import logging
+import os
 from pathlib import Path
 import re
+import time
 from typing import Any
 
 from config import Config, load_config
-from llm.client import generate
-from rag.retriever import search, search_multi
+from llm.client import LLMConfigError, generate
+from rag.retriever import search, search_multi, search_with_anchors
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_CHUNKS_PATH = Path("data/circular/chunks.jsonl")
 MAX_EXTRA_REF_CHUNKS = 2
+RAG_RELATED_MIN_SCORE = float(os.getenv("RAG_RELATED_MIN_SCORE", "0.60"))
+MAX_RELATED_SECTIONS = 3
+MAX_RELATED_EXCERPT_CHARS = 250
+AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a minute."
+AI_NOT_CONFIGURED_MESSAGE = "The AI service is not configured. Please contact the administrator."
+AI_ERROR_MESSAGE = "The AI service encountered an unexpected error. Please contact the administrator."
+RETRYABLE_ERROR_REASONS: frozenset[str] = frozenset({"rate_limited", "service_busy", "timeout"})
+ERROR_RETRY_DELAY_SECONDS = 3.0
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 _INLINE_CITE_RE = re.compile(r"\[Para\s+([^,\]]+),\s*pp?\.\s*[^\]]+\]", re.IGNORECASE)
 _PAGE_SUFFIX_RE = re.compile(r",?\s*\bpp?\.\s*(\d+(?:\s*[-–]\s*\d+)?)\s*$", re.IGNORECASE)
 _PARA_PREFIX_RE = re.compile(r"^(?:paragraphs?|paras?)\.?\s+", re.IGNORECASE)
+_CONCEPT_RE = re.compile(
+    r"^\s*(?:what\s+(?:is|are)|define|the\s+meaning\s+of|meaning\s+of|explain)\s+(?:an?|the\s+)?(.+?)\??\s*$",
+    re.IGNORECASE,
+)
 
 VALID_COVERAGE: frozenset[str] = frozenset({"full", "partial", "none"})
 
@@ -29,6 +46,7 @@ Rules:
 - Never expand an abbreviation (RE, BO, CDD, EDD, CKYCR and similar) unless the excerpt itself gives the expansion; use the exact wording of the excerpts for defined terms.
 - End every sentence that states a rule with a citation tag like [Para 42(3)(v), p. 43].
 - Mention that the document is the "Updated as on November 27, 2026" version whenever giving thresholds or timelines.
+- For concept/definition questions ("what is X", "define X", "meaning of X", "explain X"): if the excerpts do not define the term in one sentence but describe it or its components, answer with what they say, beginning "The Directions do not define <X> in one line, but they describe it as follows", set "coverage" to "partial", and include [Para X, p. N] citations.
 - Set "coverage" to "full" if all parts are covered, "partial" if some parts are covered, or "none" if no part is covered (in which case set "answer" to: "The Directions do not specify this.").
 - Return ONLY a single valid JSON object with this exact schema and nothing else:
   {"parts": [{"question_part": "...", "covered": true|false, "answer": "..."}], "answer": "...", "cited_paras": ["..."], "coverage": "full"|"partial"|"none"}"""
@@ -100,6 +118,267 @@ def _fetch_referenced_chunks(
             )
 
     return extras
+
+
+def extract_concept_term(question: str) -> str | None:
+    """Extract concept term <X> for 'what is X' / 'define X' / 'meaning of X' / 'explain X'."""
+    match = _CONCEPT_RE.match(question.strip())
+    if not match:
+        return None
+    term = match.group(1).strip().strip("\"'")
+    return term or None
+
+
+def _fetch_concept_chunks(
+    term: str,
+    retrieved: list[dict[str, Any]],
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    max_para5: int = 3,
+    max_para6: int = 2,
+) -> list[dict[str, Any]]:
+    """Return Para 5 definition chunks and Para 6 chunks as extra candidates for concept questions."""
+    all_chunks = _load_chunks_by_para(chunks_path)
+    if not all_chunks:
+        return []
+
+    seen_paras = {str(c.get("para_path", "")) for c in retrieved}
+    term_lower = term.lower()
+    para5_matches: list[dict[str, Any]] = []
+    para5_other: list[dict[str, Any]] = []
+    para6_chunks: list[dict[str, Any]] = []
+
+    for rec in all_chunks:
+        para_path = str(rec.get("para_path", ""))
+        if para_path in seen_paras:
+            continue
+        if para_path == "5" or para_path.startswith("5("):
+            haystack = f"{rec.get('defined_term', '')} {rec.get('text', '')}".lower()
+            if term_lower in haystack:
+                para5_matches.append(rec)
+            else:
+                para5_other.append(rec)
+        elif para_path == "6" or para_path.startswith("6("):
+            para6_chunks.append(rec)
+
+    chosen = (para5_matches + para5_other)[:max_para5] + para6_chunks[:max_para6]
+    extras: list[dict[str, Any]] = []
+    for rec in chosen:
+        extras.append(
+            {
+                "para_path": str(rec["para_path"]),
+                "pages": _format_pages(int(rec["page_start"]), int(rec["page_end"])),
+                "section": str(rec.get("section", "")),
+                "defined_term": str(rec.get("defined_term") or ""),
+                "text": str(rec["text"]),
+                "score": None,
+                "refs": list(rec.get("refs", [])),
+            }
+        )
+    return extras
+
+
+_BREADCRUMB_LINE_RE = re.compile(r"^RBI\s+KYC\s+Directions\b.*\|", re.IGNORECASE)
+_HEADING_PREFIX_RE = re.compile(r"^(?:Chapter\s+[IVXLC]+|[A-Z]\.\s+|[0-9]+(?:\.[0-9]+)*\.\s+[A-Z][^.]{2,60}$)")
+_LEAF_LABEL_RE = re.compile(r"(\([^()]+\))$")
+
+
+def classify_llm_error(exc: Exception) -> str:
+    """Map an LLM exception to 'config_error' | 'rate_limited' | 'service_busy' | 'timeout' | 'llm_error'."""
+    if isinstance(exc, LLMConfigError):
+        return "config_error"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    msg = str(exc).lower()
+    if (
+        code in (401, 403, 404)
+        or "configuration error" in msg
+        or "missing gemini_api_key" in msg
+        or "missing groq_api_key" in msg
+        or "api key not valid" in msg
+        or "api_key_invalid" in msg
+        or "invalid_api_key" in msg
+        or "invalid or unauthorized api key" in msg
+        or "unauthorized" in msg
+        or "http 401" in msg
+        or "http 403" in msg
+        or "http 404" in msg
+        or "model_not_found" in msg
+        or "model not found" in msg
+        or ("not found" in msg and "model" in msg)
+        or ("does not exist" in msg and "model" in msg)
+        or "unsupported llm_provider" in msg
+    ):
+        return "config_error"
+    if code == 429 or "429" in msg or "rate limit" in msg or "resource_exhausted" in msg or "too many requests" in msg:
+        return "rate_limited"
+    if code == 503 or "503" in msg or "overload" in msg or "unavailable" in msg or "service busy" in msg:
+        return "service_busy"
+    if "timeout" in msg or "timed out" in msg or "deadline exceeded" in msg:
+        return "timeout"
+    return "llm_error"
+
+
+def user_message_for_error_reason(reason: str) -> str:
+    """Return user-facing error message: config notice for config_error, busy only for 429/timeout."""
+    if reason == "config_error":
+        return AI_NOT_CONFIGURED_MESSAGE
+    if reason in {"rate_limited", "timeout"}:
+        return AI_BUSY_MESSAGE
+    return AI_ERROR_MESSAGE
+
+
+def log_llm_failure(reason: str, exc: Exception) -> None:
+    """Log the real cause of an LLM failure."""
+    if reason == "config_error":
+        logger.error("LLM configuration error: %s", exc)
+    else:
+        logger.warning("LLM call failed (%s): %s", reason, exc)
+
+
+def call_with_single_retry(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Call ``fn`` and retry once after 3s on transient errors unless already exhausted."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        if getattr(exc, "exhausted_retries", False):
+            raise
+        reason = classify_llm_error(exc)
+        if reason in RETRYABLE_ERROR_REASONS:
+            time.sleep(ERROR_RETRY_DELAY_SECONDS)
+            return fn(*args, **kwargs)
+        raise
+
+
+def _strip_parent_lead_in(text: str, para_path: str) -> str:
+    """Strip prepended parent lead-in lines when ``text`` contains the leaf clause label."""
+    if not text or not para_path:
+        return text
+    leaf_match = _LEAF_LABEL_RE.search(para_path.strip())
+    if not leaf_match:
+        return text
+    leaf_label = leaf_match.group(1)
+    pattern = re.compile(
+        rf"^[ \t]*{re.escape(leaf_label)}(?=\s|$|[‘'\"“(\[:.-])",
+        re.MULTILINE,
+    )
+    match = pattern.search(text)
+    if match and match.start() > 0:
+        return text[match.start() :].strip()
+    return text
+
+
+def _extract_clause_body(
+    chunk: dict[str, Any],
+    section_title: str = "",
+    body_text: str = "",
+    para_path: str = "",
+) -> str:
+    """Return the chunk's own clause text after stripping any parent lead-in, breadcrumb, and heading."""
+    explicit_body = str(chunk.get("body_text") or body_text or "").strip()
+    if explicit_body:
+        raw = explicit_body
+    else:
+        raw = _strip_parent_lead_in(
+            str(chunk.get("text") or "").strip(),
+            para_path=para_path or str(chunk.get("para_path") or ""),
+        )
+    if not raw:
+        return ""
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    if lines and _BREADCRUMB_LINE_RE.match(lines[0]):
+        lines = lines[1:]
+    if lines and section_title and lines[0].rstrip(".").lower() == section_title.rstrip(".").lower():
+        lines = lines[1:]
+    elif len(lines) > 1 and _HEADING_PREFIX_RE.match(lines[0]):
+        lines = lines[1:]
+    return " ".join(lines)
+
+
+def _one_line_excerpt(text: str, max_chars: int = MAX_RELATED_EXCERPT_CHARS) -> str:
+    """Return a single-line excerpt capped at ``max_chars``."""
+    collapsed = " ".join(text.strip().split())
+    if len(collapsed) <= max_chars:
+        return collapsed
+    return collapsed[: max_chars - 3].rstrip() + "..."
+
+
+def _build_related_sections(
+    retrieved: list[dict[str, Any]],
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    min_score: float = RAG_RELATED_MIN_SCORE,
+    max_items: int = MAX_RELATED_SECTIONS,
+) -> list[dict[str, str]]:
+    """Return up to ``max_items`` retrieved chunks with dense_score >= ``min_score``."""
+    qualified = [
+        c
+        for c in retrieved
+        if c.get("dense_score") is not None and float(c["dense_score"]) >= min_score
+    ]
+    if not qualified:
+        return []
+
+    section_by_para: dict[str, str] = {}
+    body_by_para: dict[str, str] = {}
+    if any(not c.get("section") or not c.get("body_text") for c in qualified):
+        for rec in _load_chunks_by_para(chunks_path):
+            rec_para = str(rec.get("para_path", ""))
+            section_by_para[rec_para] = str(rec.get("section", ""))
+            if rec.get("body_text"):
+                body_by_para[rec_para] = str(rec.get("body_text", ""))
+
+    related: list[dict[str, str]] = []
+    seen_paras: set[str] = set()
+    for c in qualified:
+        para_path = str(c.get("para_path", ""))
+        if not para_path or para_path in seen_paras:
+            continue
+        seen_paras.add(para_path)
+        section_title = str(
+            c.get("section")
+            or section_by_para.get(para_path, "")
+            or c.get("defined_term")
+            or ""
+        ).strip()
+        body = _extract_clause_body(
+            c,
+            section_title=section_title,
+            body_text=body_by_para.get(para_path, ""),
+            para_path=para_path,
+        )
+        related.append(
+            {
+                "para_path": para_path,
+                "pages": str(c.get("pages", "")),
+                "section_title": section_title,
+                "excerpt": _one_line_excerpt(body, max_chars=MAX_RELATED_EXCERPT_CHARS),
+            }
+        )
+        if len(related) >= max_items:
+            break
+    return related
+
+
+def _format_no_coverage_answer(
+    related_sections: list[dict[str, str]],
+    concept_term: str | None = None,
+) -> str:
+    """Build the user-facing message when rules coverage is 'none'."""
+    if not related_sections:
+        return (
+            "The Directions do not give a direct answer to this, and no closely related "
+            "sections were found. Please try rephrasing your question with more specific terms."
+        )
+    if concept_term:
+        lines = [f"No clause in the Directions defines '{concept_term}' itself. Nearest definitions:"]
+    else:
+        lines = ["The Directions do not give a direct answer to this. Closest related sections:"]
+    for sec in related_sections:
+        title_part = f" {sec['section_title']} —" if sec.get("section_title") else ""
+        lines.append(
+            f"- Para {sec['para_path']} (p. {sec['pages']}):{title_part} {sec['excerpt']}"
+        )
+    return "\n".join(lines)
 
 
 def _build_user_prompt(question: str, chunks: list[dict[str, Any]]) -> str:
@@ -306,13 +585,24 @@ def answer(
     config: Config | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
     sub_questions: list[str] | None = None,
+    anchor_paras: list[str] | None = None,
 ) -> dict[str, Any]:
     """Answer a question strictly from retrieved circular chunks with citations."""
     cfg = config or load_config()
     top_k = k if k is not None else cfg.rag_top_k
 
     sub_qs = [sq.strip() for sq in (sub_questions or []) if sq and sq.strip()]
-    if sub_qs:
+    anchors = [str(p).strip() for p in (anchor_paras or []) if str(p).strip()]
+    if anchors:
+        retrieved = search_with_anchors(
+            question,
+            anchor_paras=anchors,
+            k=top_k,
+            config=cfg,
+            sub_questions=sub_qs or None,
+            chunks_path=chunks_path,
+        )
+    elif sub_qs:
         retrieved = search_multi([question] + sub_qs, k=k, config=cfg)
     else:
         retrieved = search(question, k=top_k, config=cfg)
@@ -322,13 +612,16 @@ def answer(
         if c.get("dense_score") is not None
     ]
     best_dense_score = max(dense_scores, default=0.0)
+    concept_term = extract_concept_term(question)
 
     if not retrieved or best_dense_score < cfg.rag_min_score:
+        related_sections = _build_related_sections(retrieved, chunks_path=chunks_path)
         return {
-            "answer": "The Directions do not specify this.",
+            "answer": _format_no_coverage_answer(related_sections, concept_term=concept_term),
             "parts": [],
             "citations": [],
             "unverified_citations": [],
+            "related_sections": related_sections,
             "coverage": "none",
             "supported": False,
             "reason": "low_score",
@@ -336,11 +629,17 @@ def answer(
         }
 
     extra_chunks = _fetch_referenced_chunks(retrieved, chunks_path=chunks_path)
-    chunks_used = retrieved + extra_chunks
+    concept_chunks = (
+        _fetch_concept_chunks(concept_term, retrieved + extra_chunks, chunks_path=chunks_path)
+        if concept_term
+        else []
+    )
+    chunks_used = retrieved + extra_chunks + concept_chunks
 
     user_prompt = _build_user_prompt(question=question, chunks=chunks_used)
     try:
-        raw = generate(
+        raw = call_with_single_retry(
+            generate,
             system_prompt=ANSWERER_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.0,
@@ -348,21 +647,25 @@ def answer(
             max_output_tokens=cfg.rag_answer_max_tokens,
         )
     except Exception as exc:
+        reason = classify_llm_error(exc)
+        log_llm_failure(reason, exc)
         return {
-            "answer": "Unable to generate an answer due to an LLM error.",
+            "answer": user_message_for_error_reason(reason),
             "parts": [],
             "citations": [],
             "unverified_citations": [],
+            "related_sections": [],
             "coverage": "error",
             "supported": False,
-            "reason": f"error: {exc}",
+            "reason": reason,
             "chunks_used": chunks_used,
         }
 
     answer_text, cited_paras, coverage, parts, is_truncated = _parse_llm_json(raw)
     if is_truncated:
         try:
-            raw_retry = generate(
+            raw_retry = call_with_single_retry(
+                generate,
                 system_prompt=ANSWERER_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 temperature=0.0,
@@ -373,14 +676,17 @@ def answer(
                 raw_retry
             )
         except Exception as exc:
+            reason = classify_llm_error(exc)
+            log_llm_failure(reason, exc)
             return {
-                "answer": "Unable to generate an answer due to an LLM error.",
+                "answer": user_message_for_error_reason(reason),
                 "parts": [],
                 "citations": [],
                 "unverified_citations": [],
+                "related_sections": [],
                 "coverage": "error",
                 "supported": False,
-                "reason": f"error: {exc}",
+                "reason": reason,
                 "chunks_used": chunks_used,
             }
 
@@ -403,6 +709,12 @@ def answer(
         if derived_cov is not None:
             coverage = derived_cov
 
+    if (
+        coverage == "full"
+        and answer_text.lower().startswith("the directions do not define ")
+    ):
+        coverage = "partial"
+
     if best_dense_score < cfg.rag_min_score:
         coverage = "none"
         reason = "low_score"
@@ -414,14 +726,18 @@ def answer(
     supported = coverage in ("full", "partial")
     if supported:
         citations, unverified = _build_citations(cited_paras, answer_text, chunks_used)
+        related_sections: list[dict[str, str]] = []
     else:
         citations, unverified = [], []
+        related_sections = _build_related_sections(retrieved, chunks_path=chunks_path)
+        answer_text = _format_no_coverage_answer(related_sections, concept_term=concept_term)
 
     return {
         "answer": answer_text,
         "parts": parts,
         "citations": citations,
         "unverified_citations": unverified,
+        "related_sections": related_sections,
         "coverage": coverage,
         "supported": supported,
         "reason": reason,

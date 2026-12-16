@@ -8,6 +8,14 @@ import pandas as pd
 import plotly.graph_objects as go
 from sqlalchemy import inspect
 
+from cache.sql_cache import (
+    get_cached_chart,
+    get_cached_explanation,
+    get_cached_sql,
+    set_cached_chart,
+    set_cached_explanation,
+    set_cached_sql,
+)
 from config import Config, load_config
 from db.connection import get_readonly_connection
 from db.schema import get_schema_text
@@ -32,6 +40,9 @@ class Result:
     figure: go.Figure | None
     attempts: list[dict[str, Any]] = field(default_factory=list)
     error: str | None = None
+    cache: dict[str, str] = field(
+        default_factory=lambda: {"sql": "miss", "result": "miss", "explanation": "miss"}
+    )
 
 
 def _get_allowed_tables(config: Config) -> set[str]:
@@ -44,6 +55,7 @@ def _run_sql_with_retries(
     question: str,
     config: Config,
     max_attempts: int = MAX_ATTEMPTS,
+    cache_meta: dict[str, str] | None = None,
 ) -> tuple[str, pd.DataFrame, list[dict[str, Any]], str | None]:
     """Run schema -> generate_sql -> validate -> execute with retries.
 
@@ -52,6 +64,25 @@ def _run_sql_with_retries(
     """
     schema_text = get_schema_text(config.db_path)
     allowed_tables = _get_allowed_tables(config)
+
+    if config.cache_enabled:
+        cached_sql = get_cached_sql(
+            question,
+            schema_text,
+            max_entries=config.cache_max_entries,
+            ttl_seconds=config.cache_ttl_seconds,
+            config=config,
+        )
+        if cached_sql is not None:
+            is_valid, _ = validate_sql(cached_sql, allowed_tables)
+            if is_valid:
+                try:
+                    df = execute_sql(cached_sql, config=config, cache_meta=cache_meta)
+                    if cache_meta is not None:
+                        cache_meta["sql"] = "hit"
+                    return cached_sql, df, [{"attempt": 0, "sql": cached_sql, "error": None}], None
+                except SQLExecutionError:
+                    pass
 
     attempts: list[dict[str, Any]] = []
     last_sql: str | None = None
@@ -79,8 +110,19 @@ def _run_sql_with_retries(
             continue
 
         try:
-            df = execute_sql(sql, config=config)
+            df = execute_sql(sql, config=config, cache_meta=cache_meta)
             attempts.append({"attempt": attempt_num, "sql": sql, "error": None})
+            if config.cache_enabled:
+                set_cached_sql(
+                    question,
+                    schema_text,
+                    sql,
+                    max_entries=config.cache_max_entries,
+                    ttl_seconds=config.cache_ttl_seconds,
+                    config=config,
+                )
+            if cache_meta is not None:
+                cache_meta["sql"] = "miss"
             return sql, df, attempts, None
         except SQLExecutionError as exc:
             err = str(exc)
@@ -148,11 +190,14 @@ def answer_question(
             error=f"Configuration error: {exc}",
         )
 
+    cache_meta = {"sql": "miss", "result": "miss", "explanation": "miss"}
+
     try:
         sql, df, attempts, sql_error = _run_sql_with_retries(
             question=cleaned_question,
             config=cfg,
             max_attempts=max_attempts,
+            cache_meta=cache_meta,
         )
     except Exception as exc:
         return Result(
@@ -164,6 +209,7 @@ def answer_question(
             figure=None,
             attempts=[],
             error=f"Failed to generate or run SQL: {exc}",
+            cache=cache_meta,
         )
 
     if sql_error is not None:
@@ -176,15 +222,64 @@ def answer_question(
             figure=None,
             attempts=attempts,
             error=sql_error,
+            cache=cache_meta,
         )
 
     try:
-        explanation = explain(cleaned_question, sql, df, config=cfg)
+        cached_expl = (
+            get_cached_explanation(
+                sql,
+                cleaned_question,
+                max_entries=cfg.cache_max_entries,
+                ttl_seconds=cfg.cache_ttl_seconds,
+                config=cfg,
+            )
+            if cfg.cache_enabled
+            else None
+        )
+        if cached_expl is not None:
+            explanation = cached_expl
+            cache_meta["explanation"] = "hit"
+        else:
+            explanation = explain(cleaned_question, sql, df, config=cfg)
+            cache_meta["explanation"] = "miss"
+            if cfg.cache_enabled:
+                set_cached_explanation(
+                    sql,
+                    cleaned_question,
+                    explanation,
+                    max_entries=cfg.cache_max_entries,
+                    ttl_seconds=cfg.cache_ttl_seconds,
+                    config=cfg,
+                )
     except Exception as exc:
         explanation = f"Unable to generate explanation: {exc}"
 
     try:
-        chart_spec = suggest_chart(cleaned_question, df, config=cfg)
+        cached_chart = (
+            get_cached_chart(
+                sql,
+                cleaned_question,
+                max_entries=cfg.cache_max_entries,
+                ttl_seconds=cfg.cache_ttl_seconds,
+                config=cfg,
+            )
+            if cfg.cache_enabled
+            else None
+        )
+        if cached_chart is not None:
+            chart_spec = cached_chart
+        else:
+            chart_spec = suggest_chart(cleaned_question, df, config=cfg)
+            if cfg.cache_enabled:
+                set_cached_chart(
+                    sql,
+                    cleaned_question,
+                    chart_spec,
+                    max_entries=cfg.cache_max_entries,
+                    ttl_seconds=cfg.cache_ttl_seconds,
+                    config=cfg,
+                )
         figure = build_figure(chart_spec, df)
     except Exception:
         chart_spec = {"chart": "none"}
@@ -199,6 +294,7 @@ def answer_question(
         figure=figure,
         attempts=attempts,
         error=None,
+        cache=cache_meta,
     )
 
 

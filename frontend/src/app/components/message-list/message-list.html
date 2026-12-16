@@ -34,6 +34,7 @@
           [response]="msg.response"
           [selectedCitation]="selectedCitation()"
           (selectCitation)="selectCitation.emit($event)"
+          (retry)="onRetryAssistant($index, msg.response.standalone_question)"
         />
       </div>
     }
@@ -58,6 +59,17 @@
       </mat-card-header>
       <mat-card-content>
         <p class="error-message">{{ err }}</p>
+        @if (lastUserMessage(); as lastMsg) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="retry-btn"
+            (click)="retryMessage.emit(lastMsg)"
+          >
+            <mat-icon>refresh</mat-icon>
+            Try again
+          </button>
+        }
       </mat-card-content>
     </mat-card>
   }

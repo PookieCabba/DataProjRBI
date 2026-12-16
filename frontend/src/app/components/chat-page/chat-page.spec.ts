@@ -131,5 +131,63 @@ describe('ChatPageComponent', () => {
 
     expect(el.querySelector('.error-card')?.textContent).toContain('Rate limit exceeded');
   });
+
+  it('resends the same message when clicking Try again on a coverage=error response', () => {
+    const fixture = TestBed.createComponent(ChatPageComponent);
+    fixture.componentRef.setInput('sessionId', 'test-session-retry');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const firstExample = el.querySelector('.example-chip') as HTMLElement;
+    const expectedMessage = 'What are the KYC requirements for Politically Exposed Persons (PEPs)?';
+    firstExample.click();
+    fixture.detectChanges();
+
+    const req1 = httpMock.expectOne('/api/chat');
+    req1.flush({
+      route: 'rules',
+      standalone_question: expectedMessage,
+      answer: 'The AI service is busy right now. Please try again in a minute.',
+      coverage: 'error',
+      reason: 'rate_limited',
+      citations: [],
+      sql: null,
+      columns: [],
+      rows: [],
+      row_count: 0,
+      chart: null,
+      attempts: [],
+      error: 'The AI service is busy right now. Please try again in a minute.',
+      disclaimer: 'AI-generated; verify against the source Directions',
+    });
+    fixture.detectChanges();
+
+    const retryBtn = el.querySelector('.retry-btn') as HTMLButtonElement;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    fixture.detectChanges();
+
+    const req2 = httpMock.expectOne('/api/chat');
+    expect(req2.request.body.message).toBe(expectedMessage);
+    req2.flush({
+      route: 'rules',
+      standalone_question: expectedMessage,
+      answer: 'Recovered answer.',
+      coverage: 'full',
+      reason: 'ok',
+      citations: [],
+      sql: null,
+      columns: [],
+      rows: [],
+      row_count: 0,
+      chart: null,
+      attempts: [],
+      error: null,
+      disclaimer: 'AI-generated; verify against the source Directions',
+    });
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Recovered answer.');
+  });
 });
 

@@ -171,7 +171,10 @@ def reciprocal_rank_fusion(
 
 
 def _search_dense(
-    question: str, n_results: int, cfg: Config
+    question: str,
+    n_results: int,
+    cfg: Config,
+    restrict_top_level: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[float]]:
     model = _get_embed_model(cfg.embed_model)
     query_text = _format_query(question, cfg.embed_model)
@@ -183,11 +186,14 @@ def _search_dense(
 
     client = _get_chroma_client(str(cfg.chroma_dir))
     collection = client.get_collection(name=COLLECTION_NAME)
-    result = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=n_results,
-        include=["documents", "metadatas", "distances"],
-    )
+    query_kwargs: dict[str, Any] = {
+        "query_embeddings": [query_embedding],
+        "n_results": n_results,
+        "include": ["documents", "metadatas", "distances"],
+    }
+    if restrict_top_level:
+        query_kwargs["where"] = {"top_level_para": {"$in": [str(p) for p in restrict_top_level]}}
+    result = collection.query(**query_kwargs)
 
     ids = result.get("ids", [[]])[0]
     docs = result.get("documents", [[]])[0]
@@ -403,6 +409,7 @@ def search(
     expand_max_words: int | None = None,
     expand_min_score: float | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    restrict_top_level: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return top-k matching chunks with optional RRF, diversification, and sibling expansion."""
     cfg = config or load_config()
@@ -416,10 +423,22 @@ def search(
     exp_min_score = expand_min_score if expand_min_score is not None else cfg.rag_expand_min_score
 
     fetch_n = max(top_k, num_candidates) if per_para_cap > 0 or use_hybrid else top_k
-    dense_hits, query_embedding = _search_dense(question, n_results=fetch_n, cfg=cfg)
+    dense_hits, query_embedding = _search_dense(
+        question,
+        n_results=fetch_n,
+        cfg=cfg,
+        restrict_top_level=restrict_top_level,
+    )
 
     if use_hybrid:
         bm25_hits = _search_bm25(question, n_results=fetch_n, chunks_path=chunks_path)
+        if restrict_top_level:
+            allowed = {str(p) for p in restrict_top_level}
+            bm25_hits = [
+                h
+                for h in bm25_hits
+                if (m := _LEADING_NUM_RE.match(str(h.get("para_path", "")))) and m.group(1) in allowed
+            ]
         pool = reciprocal_rank_fusion(
             dense_hits, bm25_hits, rrf_k=60, dense_weight=dense_wt
         )
@@ -446,6 +465,79 @@ def search(
             enabled=True,
         )
     return final_hits
+
+
+def _chunk_dedup_key(hit: dict[str, Any]) -> tuple[str, ...]:
+    """Stable deduplication key for merged search results."""
+    cid = str(hit.get("id") or hit.get("chunk_id") or "").strip()
+    if cid:
+        return ("id", cid)
+    return ("fallback", str(hit.get("para_path", "")), str(hit.get("text", ""))[:60])
+
+
+def search_with_anchors(
+    question: str,
+    anchor_paras: list[str],
+    k: int | None = None,
+    config: Config | None = None,
+    sub_questions: list[str] | None = None,
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+) -> list[dict[str, Any]]:
+    """Run anchor-scoped search (k=6) + normal search, merging scoped-first if qualified."""
+    cfg = config or load_config()
+    top_k = k if k is not None else cfg.rag_top_k
+    sub_qs = [sq.strip() for sq in (sub_questions or []) if sq and sq.strip()]
+
+    scoped_raw = search(
+        question,
+        k=6,
+        config=cfg,
+        max_per_para=0,
+        expand=False,
+        chunks_path=chunks_path,
+        restrict_top_level=anchor_paras,
+    )
+    normal_raw = (
+        search_multi([question] + sub_qs, k=top_k, config=cfg)
+        if sub_qs
+        else search(question, k=top_k, config=cfg, chunks_path=chunks_path)
+    )
+
+    min_scoped_score = cfg.rag_min_score - 0.05
+    scoped_qualified = [
+        h
+        for h in scoped_raw
+        if h.get("dense_score") is not None and float(h["dense_score"]) >= min_scoped_score
+    ]
+    if not scoped_qualified:
+        return normal_raw
+
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple[str, ...]] = set()
+    for hit in scoped_qualified + normal_raw:
+        key = _chunk_dedup_key(hit)
+        if key not in seen:
+            seen.add(key)
+            merged.append(hit)
+
+    per_para_cap = cfg.rag_max_per_para
+    capped = (
+        diversify_results(merged, k=top_k, max_per_para=per_para_cap)
+        if per_para_cap > 0
+        else merged[:top_k]
+    )
+    if cfg.rag_expand:
+        all_records = _load_chunks_cached(str(chunks_path))
+        return expand_siblings(
+            capped,
+            all_records,
+            max_words_per_para=cfg.rag_expand_max_words,
+            max_total_words=MAX_EXPAND_TOTAL_WORDS,
+            min_score=cfg.rag_expand_min_score,
+            max_gap_from_best=MAX_EXPAND_GAP_FROM_BEST,
+            enabled=True,
+        )
+    return capped
 
 
 def search_multi(

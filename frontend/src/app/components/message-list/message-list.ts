@@ -1,4 +1,5 @@
-import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, input, output, viewChild } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
@@ -32,7 +33,7 @@ const CHAT_EXAMPLES: readonly ExamplePrompt[] = [
 
 @Component({
   selector: 'app-message-list',
-  imports: [MatCardModule, MatChipsModule, MatIconModule, AssistantMessageComponent],
+  imports: [MatButtonModule, MatCardModule, MatChipsModule, MatIconModule, AssistantMessageComponent],
   templateUrl: './message-list.html',
   styleUrl: './message-list.scss',
 })
@@ -44,8 +45,18 @@ export class MessageListComponent {
 
   readonly selectExample = output<string>();
   readonly selectCitation = output<Citation>();
+  readonly retryMessage = output<string>();
 
   protected readonly examples = CHAT_EXAMPLES;
+  protected readonly lastUserMessage = computed(() => {
+    const list = this.messages();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === 'user' && list[i].content.trim()) {
+        return list[i].content;
+      }
+    }
+    return '';
+  });
   private readonly scrollContainer = viewChild<ElementRef<HTMLDivElement>>('scrollContainer');
 
   constructor() {
@@ -62,6 +73,19 @@ export class MessageListComponent {
         });
       }
     });
+  }
+
+  protected onRetryAssistant(index: number, fallbackQuestion?: string): void {
+    const list = this.messages();
+    for (let i = index - 1; i >= 0; i--) {
+      if (list[i].role === 'user' && list[i].content.trim()) {
+        this.retryMessage.emit(list[i].content);
+        return;
+      }
+    }
+    if (fallbackQuestion?.trim()) {
+      this.retryMessage.emit(fallbackQuestion.trim());
+    }
   }
 }
 

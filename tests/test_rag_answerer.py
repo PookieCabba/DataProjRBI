@@ -56,7 +56,7 @@ def test_low_score_skips_llm_and_sets_unsupported(monkeypatch: pytest.MonkeyPatc
     assert res["supported"] is False
     assert res["coverage"] == "none"
     assert res["reason"] == "low_score"
-    assert res["answer"] == "The Directions do not specify this."
+    assert "The Directions do not give a direct answer to this" in res["answer"]
     assert res["citations"] == []
     assert called is False
 
@@ -321,6 +321,8 @@ def test_llm_error_never_becomes_coverage_none(
     ]
     monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
 
+    monkeypatch.setattr("rag.answerer.time.sleep", lambda s: None)
+
     def boom(*args: object, **kwargs: object) -> str:
         raise RuntimeError("503 UNAVAILABLE")
 
@@ -329,7 +331,7 @@ def test_llm_error_never_becomes_coverage_none(
     res = answer("High-risk interval?", config=_test_config(min_score=0.55), chunks_path=chunks_file)
     assert res["coverage"] == "error"
     assert res["supported"] is False
-    assert res["reason"] == "error: 503 UNAVAILABLE"
+    assert res["reason"] == "service_busy"
 
 
 def test_parts_derives_partial_and_overrides_contradicting_coverage(

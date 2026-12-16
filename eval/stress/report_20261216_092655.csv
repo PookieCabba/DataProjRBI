@@ -1,0 +1,41 @@
+session,turn,route,context_tokens,total_prompt_tokens,retrieved_chunk_count,latency_ms,cache_hit,error
+stress_long_1,1,data,0,5190,0,209.19,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,2,rules,0,6603,10,143.01,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,3,data,0,5176,0,157.49,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,4,rules,0,4015,8,107.69,False,
+stress_long_1,5,data,77,5257,0,124.55,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,6,data,77,5245,0,117.75,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,7,rules,77,6680,10,200.23,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,8,rules,77,4099,8,88.28,False,
+stress_long_1,9,data,146,5335,0,129.85,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,10,rules,146,6424,10,138.37,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,11,data,146,5331,0,106.81,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,12,rules,146,4163,8,78.62,False,
+stress_long_1,13,rules,193,4211,8,87.79,False,
+stress_long_1,14,rules,206,6521,12,153.59,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,15,data,206,5383,0,198.73,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,16,rules,206,6809,10,146.62,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,17,rules,206,8330,14,146.47,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,18,rules,206,6900,9,140.03,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,19,data,206,5383,0,109.67,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,20,data,206,5373,0,121.4,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,21,rules,206,4222,8,82.66,False,
+stress_long_1,22,rules,202,6723,12,161.26,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,23,rules,202,6093,8,126.67,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,24,data,202,5384,0,119.46,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,25,data,202,5372,0,113.53,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,26,rules,202,4224,8,95.15,False,
+stress_long_1,27,rules,221,7920,14,158.16,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,28,rules,221,6719,9,143.14,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,29,data,221,5399,0,118.63,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,30,rules,221,4238,8,80.43,False,
+stress_long_1,31,rules,218,7563,13,146.65,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,32,rules,218,7027,10,136.59,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,33,data,218,5398,0,114.14,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,34,rules,218,9436,19,175.45,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,35,rules,218,6756,8,131.99,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,36,data,218,5403,0,108.71,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,37,rules,218,4235,8,85.02,False,
+stress_long_1,38,rules,224,6827,10,144.5,False,The AI service is busy right now. Please try again in a minute.
+stress_long_1,39,rules,224,4249,8,88.14,False,
+stress_long_1,40,data,246,5436,0,110.73,False,The AI service is busy right now. Please try again in a minute.

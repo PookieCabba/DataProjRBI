@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,6 +14,7 @@ import { SqlPanelComponent } from '../sql-panel/sql-panel';
 @Component({
   selector: 'app-assistant-message',
   imports: [
+    MatButtonModule,
     MatCardModule,
     MatChipsModule,
     MatIconModule,
@@ -30,6 +32,7 @@ export class AssistantMessageComponent {
   readonly selectedCitation = input<Citation | null>(null);
 
   readonly selectCitation = output<Citation>();
+  readonly retry = output<void>();
 
   protected readonly routeBadge = computed(() => {
     const route = this.response().route;
@@ -55,9 +58,6 @@ export class AssistantMessageComponent {
     const cov = this.response().coverage;
     if (cov === 'partial') {
       return 'Partial coverage: the retrieved directions only partially address this question.';
-    }
-    if (cov === 'none') {
-      return 'No coverage: no matching directions or results were found for this question.';
     }
     return null;
   });

@@ -182,7 +182,8 @@ def test_chat_followup_uses_history_and_reset_clears(monkeypatch: pytest.MonkeyP
     client = TestClient(app)
     client.post("/api/chat", json={"session_id": "s4", "message": "First message"})
     client.post("/api/chat", json={"session_id": "s4", "message": "Second message"})
-    assert "assistant: [route=smalltalk]" in seen_prompts[1]
+    assert "last_route: smalltalk" in seen_prompts[1]
+    assert "route=smalltalk" in seen_prompts[1]
 
     reset_resp = client.post("/api/chat/reset", json={"session_id": "s4"})
     assert reset_resp.status_code == 200
@@ -293,8 +294,6 @@ def test_rules_coverage_none_appends_rewritten_hint_only_on_followup(
     )
     r2 = client.post("/api/chat", json={"session_id": "s7", "message": "and for minors?"})
     assert r2.status_code == 200
-    assert (
-        'I searched for: "What is CIBIL score for minors?". '
-        "If you meant something different, please ask it in full."
-    ) in r2.json()["answer"]
+    assert "If you meant something different" not in r2.json()["answer"]
+    assert "I searched for:" not in r2.json()["answer"]
 

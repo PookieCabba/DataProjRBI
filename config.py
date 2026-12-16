@@ -30,6 +30,14 @@ class Config:
     rag_expand_min_score: float = 0.75
     llm_thinking_budget: int | None = None
     rag_answer_max_tokens: int = 3000
+    cache_enabled: bool = True
+    cache_max_entries: int = 100
+    cache_ttl_seconds: int = 1800
+    cache_backend: str = "memory"
+    hazelcast_cluster_name: str = "dev"
+    hazelcast_members: tuple[str, ...] = ("127.0.0.1:5701",)
+    hazelcast_map_prefix: str = "nl2sql"
+    llm_reasoning_effort: str | None = None
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -80,13 +88,35 @@ def load_config(env_path: str | Path | None = None) -> Config:
     rag_expand_max_words_raw = os.getenv("RAG_EXPAND_MAX_WORDS", "450").strip() or "450"
     rag_expand_min_score_raw = os.getenv("RAG_EXPAND_MIN_SCORE", "0.75").strip() or "0.75"
     llm_thinking_budget_raw = os.getenv("LLM_THINKING_BUDGET", "").strip()
+    llm_reasoning_effort_raw = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
+    if llm_reasoning_effort_raw and llm_reasoning_effort_raw not in ("low", "medium", "high"):
+        raise ValueError(
+            f"Environment variable LLM_REASONING_EFFORT must be 'low', 'medium', or 'high', got {llm_reasoning_effort_raw!r}."
+        )
+    llm_reasoning_effort = llm_reasoning_effort_raw or None
     rag_answer_max_tokens_raw = os.getenv("RAG_ANSWER_MAX_TOKENS", "3000").strip() or "3000"
+    cache_enabled_raw = os.getenv("CACHE_ENABLED", "true").strip().lower()
+    cache_max_entries_raw = os.getenv("CACHE_MAX_ENTRIES", "100").strip() or "100"
+    cache_ttl_seconds_raw = os.getenv("CACHE_TTL_SECONDS", "1800").strip() or "1800"
+    cache_backend = os.getenv("CACHE_BACKEND", "memory").strip().lower() or "memory"
+    if cache_backend not in ("memory", "hazelcast"):
+        raise ValueError(
+            f"Environment variable CACHE_BACKEND must be 'memory' or 'hazelcast', got {cache_backend!r}."
+        )
+    hazelcast_cluster_name = os.getenv("HAZELCAST_CLUSTER_NAME", "dev").strip() or "dev"
+    hazelcast_members_raw = os.getenv("HAZELCAST_MEMBERS", "127.0.0.1:5701").strip() or "127.0.0.1:5701"
+    hazelcast_members = tuple(
+        m.strip() for m in hazelcast_members_raw.split(",") if m.strip()
+    ) or ("127.0.0.1:5701",)
+    hazelcast_map_prefix = os.getenv("HAZELCAST_MAP_PREFIX", "nl2sql").strip() or "nl2sql"
 
     missing: list[str] = []
     if not llm_model:
         missing.append("LLM_MODEL")
     if llm_provider == "gemini" and not gemini_api_key:
         missing.append("GEMINI_API_KEY")
+    if llm_provider == "groq" and not os.getenv("GROQ_API_KEY", "").strip():
+        missing.append("GROQ_API_KEY")
     if not db_path_raw:
         missing.append("DB_PATH")
 
@@ -117,5 +147,13 @@ def load_config(env_path: str | Path | None = None) -> Config:
         rag_expand_min_score=_parse_score("RAG_EXPAND_MIN_SCORE", rag_expand_min_score_raw),
         llm_thinking_budget=int(llm_thinking_budget_raw) if llm_thinking_budget_raw else None,
         rag_answer_max_tokens=_parse_positive_int("RAG_ANSWER_MAX_TOKENS", rag_answer_max_tokens_raw),
+        cache_enabled=cache_enabled_raw in ("1", "true", "yes", "on"),
+        cache_max_entries=_parse_positive_int("CACHE_MAX_ENTRIES", cache_max_entries_raw),
+        cache_ttl_seconds=_parse_positive_int("CACHE_TTL_SECONDS", cache_ttl_seconds_raw),
+        cache_backend=cache_backend,
+        hazelcast_cluster_name=hazelcast_cluster_name,
+        hazelcast_members=hazelcast_members,
+        hazelcast_map_prefix=hazelcast_map_prefix,
+        llm_reasoning_effort=llm_reasoning_effort,
     )
 

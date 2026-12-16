@@ -8,14 +8,25 @@
   </div>
 
   <mat-card-content class="card-body">
-    @if (res.error && !isDataRoute()) {
+    @if (res.coverage === 'error' || (res.error && !isDataRoute())) {
       <div class="inline-error">
         <mat-icon class="inline-error-icon">error_outline</mat-icon>
-        <span>{{ res.error }}</span>
+        <div class="inline-error-body">
+          <span>{{ res.error || res.answer }}</span>
+          @if (res.coverage === 'error') {
+            <button
+              mat-stroked-button
+              type="button"
+              class="retry-btn"
+              (click)="retry.emit()"
+            >
+              <mat-icon>refresh</mat-icon>
+              Try again
+            </button>
+          }
+        </div>
       </div>
-    }
-
-    @if (isDataRoute()) {
+    } @else if (isDataRoute()) {
       <div class="data-panels">
         <app-answer-panel
           [explanation]="res.answer || null"
