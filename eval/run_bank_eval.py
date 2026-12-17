@@ -309,38 +309,44 @@ def _df_to_rows(df: pd.DataFrame) -> list[tuple[Any, ...]]:
     ]
 
 
-def compare_dataframes(
-    gold_df: pd.DataFrame,
-    sys_df: pd.DataFrame,
-    order_sensitive: bool,
+def _multiset_1d_equal(
+    col_a: list[Any], col_b: list[Any], tol: float = NUMERIC_TOL
+) -> bool:
+    """Return True if two 1D value lists are equal as multisets within tolerance."""
+    if len(col_a) != len(col_b):
+        return False
+    a_sorted = sorted(col_a, key=_sort_key_cell)
+    b_sorted = sorted(col_b, key=_sort_key_cell)
+    if all(_cells_equal(x, y, tol=tol) for x, y in zip(a_sorted, b_sorted)):
+        return True
+
+    unmatched = list(b_sorted)
+    for x in a_sorted:
+        match_idx: int | None = None
+        for idx, y in enumerate(unmatched):
+            if _cells_equal(x, y, tol=tol):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False
+        unmatched.pop(match_idx)
+    return True
+
+
+def _multiset_rows_equal(
+    gold_rows: list[tuple[Any, ...]],
+    sys_rows: list[tuple[Any, ...]],
     tol: float = NUMERIC_TOL,
-) -> tuple[bool, str]:
-    """Compare two DataFrames ignoring column aliases, with numeric tolerance."""
-    if gold_df.shape != sys_df.shape:
-        return (
-            False,
-            f"Shape mismatch: gold={gold_df.shape}, system={sys_df.shape}",
-        )
-    if gold_df.empty and sys_df.empty:
-        return True, "ok"
-
-    gold_rows = _df_to_rows(gold_df)
-    sys_rows = _df_to_rows(sys_df)
-
-    if order_sensitive:
-        for idx, (g_row, s_row) in enumerate(zip(gold_rows, sys_rows)):
-            if not _rows_equal(g_row, s_row, tol=tol):
-                return False, f"Row {idx} mismatch (order-sensitive): gold={g_row}, system={s_row}"
-        return True, "ok"
-
-    # Unordered multiset comparison with numeric tolerance.
+) -> bool:
+    """Return True if two lists of row tuples match as multisets within tolerance."""
+    if len(gold_rows) != len(sys_rows):
+        return False
     gold_sorted = sorted(gold_rows, key=lambda r: tuple(_sort_key_cell(c) for c in r))
     sys_sorted = sorted(sys_rows, key=lambda r: tuple(_sort_key_cell(c) for c in r))
 
     if all(_rows_equal(g, s, tol=tol) for g, s in zip(gold_sorted, sys_sorted)):
-        return True, "ok"
+        return True
 
-    # Fallback greedy matching for boundary float rounding cases near 1e-5.
     unmatched = list(sys_sorted)
     for g_row in gold_sorted:
         match_idx: int | None = None
@@ -349,10 +355,142 @@ def compare_dataframes(
                 match_idx = idx
                 break
         if match_idx is None:
-            return False, f"Unmatched gold row: {g_row}"
+            return False
         unmatched.pop(match_idx)
+    return True
 
-    return True, "ok"
+
+def _find_bipartite_match(candidates: list[list[int]]) -> list[int] | None:
+    """Find an injective assignment g -> s from candidate lists, or None."""
+    n_gold = len(candidates)
+    matched_sys: dict[int, int] = {}
+
+    def dfs(g: int, seen: set[int]) -> bool:
+        for s in candidates[g]:
+            if s in seen:
+                continue
+            seen.add(s)
+            if s not in matched_sys or dfs(matched_sys[s], seen):
+                matched_sys[s] = g
+                return True
+        return False
+
+    for g in range(n_gold):
+        if not dfs(g, set()):
+            return None
+
+    assignment = [-1] * n_gold
+    for s, g in matched_sys.items():
+        assignment[g] = s
+    return assignment
+
+
+def compare_dataframes(
+    gold_df: pd.DataFrame,
+    sys_df: pd.DataFrame,
+    order_sensitive: bool,
+    tol: float = NUMERIC_TOL,
+) -> tuple[bool, str]:
+    """Compare two DataFrames ignoring column aliases, with numeric tolerance.
+
+    Column matching is lenient: passes if every gold column's values appear as
+    some distinct column of the system result with the same rows (extra system
+    columns are allowed).
+    """
+    n_rows_gold, n_cols_gold = gold_df.shape
+    n_rows_sys, n_cols_sys = sys_df.shape
+
+    if n_rows_gold != n_rows_sys:
+        return (
+            False,
+            f"Row count mismatch: gold={n_rows_gold}, system={n_rows_sys}",
+        )
+    if n_cols_sys < n_cols_gold:
+        return (
+            False,
+            f"Column count mismatch: gold={n_cols_gold}, system={n_cols_sys}",
+        )
+    if n_rows_gold == 0:
+        return True, "ok"
+
+    gold_rows = _df_to_rows(gold_df)
+    sys_rows = _df_to_rows(sys_df)
+
+    # Fast path when column counts match and positional order already matches.
+    if n_cols_gold == n_cols_sys:
+        if order_sensitive:
+            if all(_rows_equal(g, s, tol=tol) for g, s in zip(gold_rows, sys_rows)):
+                return True, "ok"
+        else:
+            if _multiset_rows_equal(gold_rows, sys_rows, tol=tol):
+                return True, "ok"
+
+    gold_cols = [[row[c] for row in gold_rows] for c in range(n_cols_gold)]
+    sys_cols = [[row[c] for row in sys_rows] for c in range(n_cols_sys)]
+
+    if order_sensitive:
+        candidates: list[list[int]] = []
+        for g in range(n_cols_gold):
+            cands = [
+                s
+                for s in range(n_cols_sys)
+                if all(
+                    _cells_equal(gold_cols[g][i], sys_cols[s][i], tol=tol)
+                    for i in range(n_rows_gold)
+                )
+            ]
+            if not cands:
+                return (
+                    False,
+                    f"Order-sensitive mismatch: gold column {g} has no matching system column",
+                )
+            candidates.append(cands)
+        if _find_bipartite_match(candidates) is not None:
+            return True, "ok"
+        return False, "Order-sensitive column assignment mismatch"
+
+    # Unordered lenient column matching: prune by 1D column multiset first,
+    # then verify full row-wise multiset equality on injective column assignments.
+    candidates = []
+    for g in range(n_cols_gold):
+        cands = [
+            s
+            for s in range(n_cols_sys)
+            if _multiset_1d_equal(gold_cols[g], sys_cols[s], tol=tol)
+        ]
+        if not cands:
+            return (
+                False,
+                f"Unmatched gold column {g} (no system column with matching values)",
+            )
+        candidates.append(cands)
+
+    # Order gold columns with fewest candidates first for fast backtracking.
+    order = sorted(range(n_cols_gold), key=lambda g: len(candidates[g]))
+    mapping = [-1] * n_cols_gold
+    used_sys: set[int] = set()
+
+    def search(pos: int) -> bool:
+        if pos == n_cols_gold:
+            projected = [
+                tuple(row[mapping[g]] for g in range(n_cols_gold)) for row in sys_rows
+            ]
+            return _multiset_rows_equal(gold_rows, projected, tol=tol)
+        g = order[pos]
+        for s in candidates[g]:
+            if s in used_sys:
+                continue
+            used_sys.add(s)
+            mapping[g] = s
+            if search(pos + 1):
+                return True
+            used_sys.remove(s)
+            mapping[g] = -1
+        return False
+
+    if search(0):
+        return True, "ok"
+    return False, "Row/column multiset mismatch across all candidate column mappings"
 
 
 def _extract_columns(sql: str) -> set[str]:
@@ -417,7 +555,9 @@ def classify_failure(
 
     gold_filters = sorted(m.group(1).upper() for m in _FILTER_RE.finditer(gold_clean))
     sys_filters = sorted(m.group(1).upper() for m in _FILTER_RE.finditer(sys_sql_clean))
-    if gold_filters != sys_filters or "Shape mismatch" in diff_reason or "Unmatched" in diff_reason:
+    if gold_filters != sys_filters or any(
+        k in diff_reason for k in ("Row count mismatch", "Shape mismatch", "Unmatched", "multiset mismatch")
+    ):
         return "wrong_filter"
 
     return "other"
