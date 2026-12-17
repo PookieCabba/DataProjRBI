@@ -1,0 +1,988 @@
+"""Evaluate the NL2SQL data pipeline against eval/bank/questions.jsonl or conversations.jsonl.
+
+Usage:
+    venv/bin/python eval/run_bank_eval.py --split dev --llm-cache
+    venv/bin/python eval/run_bank_eval.py --category count,top_n --limit 10 --budget 30
+    venv/bin/python eval/run_bank_eval.py --conversations --split dev --llm-cache
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import time
+from typing import Any, Iterator
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import chat.orchestrator as orchestrator_mod
+import chat.router as router_mod
+from chat import sessions
+from config import Config, load_config
+import llm.client as llm_client_mod
+import pipeline.charts as charts_mod
+import pipeline.explainer as explainer_mod
+import pipeline.sql_generator as sql_gen_mod
+import rag.answerer as rag_answerer_mod
+
+DEFAULT_QUESTIONS_PATH = ROOT / "eval" / "bank" / "questions.jsonl"
+DEFAULT_CONVERSATIONS_PATH = ROOT / "eval" / "bank" / "conversations.jsonl"
+DEFAULT_REPORT_PATH = ROOT / "eval" / "bank_report.md"
+DEFAULT_FAILURES_PATH = ROOT / "eval" / "failures.jsonl"
+DEFAULT_LLM_CACHE_PATH = ROOT / "eval" / "bank" / "llm_cache.sqlite"
+
+NUMERIC_TOL = 1e-6
+
+SCHEMA_COLUMNS = {
+    "UCIC",
+    "CUSTOMER_NAME",
+    "CUST_GENDER",
+    "DOB_DOI",
+    "MINOR_FLAG",
+    "SENIOR_CITIZEN_FLAG",
+    "MOBILE_NUMBER",
+    "COM_AREA_PINCODE",
+    "CUSTOMER_CREATION_DATE",
+}
+
+FAILURE_TYPES = (
+    "wrong_filter",
+    "wrong_aggregation",
+    "wrong_date_logic",
+    "wrong_column",
+    "syntax_error",
+    "cannot_answer_wrongly",
+    "answered_unanswerable",
+    "other",
+)
+
+_LLM_PATCH_MODULES = (
+    llm_client_mod,
+    sql_gen_mod,
+    explainer_mod,
+    charts_mod,
+    orchestrator_mod,
+    router_mod,
+    rag_answerer_mod,
+)
+
+_ORDER_BY_RE = re.compile(r"\bORDER\s+BY\b", re.IGNORECASE)
+_LIMIT_RE = re.compile(r"\bLIMIT\b", re.IGNORECASE)
+_AGG_RE = re.compile(
+    r"\b(COUNT|SUM|AVG|MIN|MAX|GROUP\s+BY|HAVING|DISTINCT|ROUND)\b",
+    re.IGNORECASE,
+)
+_DATE_RE = re.compile(
+    r"\b(STRFTIME|JULIANDAY|DATE|DOB_DOI|CUSTOMER_CREATION_DATE)\b",
+    re.IGNORECASE,
+)
+_FILTER_RE = re.compile(
+    r"\b(WHERE|AND|OR|LIKE|IN|BETWEEN|IS\s+NULL|IS\s+NOT\s+NULL|GLOB)\b",
+    re.IGNORECASE,
+)
+
+
+class BudgetExhaustedError(RuntimeError):
+    """Raised when the --budget N limit of live LLM calls is reached."""
+
+
+class DiskLLMCache:
+    """SQLite-backed on-disk cache for LLM replies keyed by provider/model/prompts."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._con = sqlite3.connect(str(self.path))
+        self._con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS llm_cache (
+                cache_key TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                response TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        self._con.commit()
+
+    @staticmethod
+    def make_key(provider: str, model: str, system_prompt: str, user_prompt: str) -> str:
+        payload = json.dumps(
+            {
+                "provider": provider,
+                "model": model,
+                "system_prompt": system_prompt,
+                "user_prompt": user_prompt,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def get(self, key: str) -> str | None:
+        row = self._con.execute(
+            "SELECT response FROM llm_cache WHERE cache_key = ?", (key,)
+        ).fetchone()
+        return str(row[0]) if row is not None else None
+
+    def set(self, key: str, provider: str, model: str, response: str) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        self._con.execute(
+            """
+            INSERT OR REPLACE INTO llm_cache (cache_key, provider, model, response, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (key, provider, model, response, now),
+        )
+        self._con.commit()
+
+    def close(self) -> None:
+        self._con.close()
+
+
+class LLMTracker:
+    """Tracks live LLM calls, cache hits, and enforces optional --budget."""
+
+    def __init__(self, budget: int | None = None, cache: DiskLLMCache | None = None) -> None:
+        self.budget = budget
+        self.cache = cache
+        self.live_calls = 0
+        self.cache_hits = 0
+
+    @property
+    def total_calls(self) -> int:
+        return self.live_calls + self.cache_hits
+
+    def remaining_budget(self) -> int | None:
+        if self.budget is None:
+            return None
+        return max(0, self.budget - self.live_calls)
+
+
+@contextmanager
+def patch_llm_generate(tracker: LLMTracker) -> Iterator[None]:
+    """Intercept llm.client.generate across all modules for caching & budget tracking."""
+    orig_generate = llm_client_mod.generate
+    saved: list[tuple[Any, Any]] = []
+
+    def wrapped_generate(
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.0,
+        config: Config | None = None,
+        log_path: Path = llm_client_mod.DEFAULT_LOG_PATH,
+        max_output_tokens: int | None = None,
+    ) -> str:
+        cfg = config or load_config()
+        cache_key: str | None = None
+        if tracker.cache is not None:
+            cache_key = DiskLLMCache.make_key(
+                cfg.llm_provider, cfg.llm_model, system_prompt, user_prompt
+            )
+            cached = tracker.cache.get(cache_key)
+            if cached is not None:
+                tracker.cache_hits += 1
+                return cached
+
+        if tracker.budget is not None and tracker.live_calls >= tracker.budget:
+            raise BudgetExhaustedError(
+                f"Reached LLM call budget of {tracker.budget} live calls."
+            )
+
+        tracker.live_calls += 1
+        reply = orig_generate(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            config=cfg,
+            log_path=log_path,
+            max_output_tokens=max_output_tokens,
+        )
+        if tracker.cache is not None and cache_key is not None:
+            tracker.cache.set(cache_key, cfg.llm_provider, cfg.llm_model, reply)
+        return reply
+
+    for mod in _LLM_PATCH_MODULES:
+        if hasattr(mod, "generate"):
+            saved.append((mod, getattr(mod, "generate")))
+            setattr(mod, "generate", wrapped_generate)
+
+    try:
+        yield
+    finally:
+        for mod, orig_fn in saved:
+            setattr(mod, "generate", orig_fn)
+
+
+def _load_jsonl(path: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                records.append(json.loads(line))
+    return records
+
+
+def _has_order_by_with_limit(sql: str | None) -> bool:
+    """Return True if gold SQL specifies both ORDER BY and LIMIT."""
+    if not sql:
+        return False
+    return bool(_ORDER_BY_RE.search(sql) and _LIMIT_RE.search(sql))
+
+
+def _normalize_cell(val: Any) -> Any:
+    """Normalize a single cell value for tolerance-aware comparison."""
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(val, bool):
+        return bool(val)
+    if isinstance(val, (int, float)):
+        fval = float(val)
+        if math.isnan(fval) or math.isinf(fval):
+            return None
+        return fval
+    if hasattr(val, "item"):
+        return _normalize_cell(val.item())
+    if isinstance(val, str):
+        s = val.strip()
+        try:
+            fval = float(s)
+            if not (math.isnan(fval) or math.isinf(fval)):
+                return fval
+        except ValueError:
+            pass
+        return s
+    return str(val).strip()
+
+
+def _cells_equal(a: Any, b: Any, tol: float = NUMERIC_TOL) -> bool:
+    if a is None and b is None:
+        return True
+    if a is None or b is None:
+        return False
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=0.0, abs_tol=tol)
+    return a == b
+
+
+def _rows_equal(row_a: tuple[Any, ...], row_b: tuple[Any, ...], tol: float = NUMERIC_TOL) -> bool:
+    if len(row_a) != len(row_b):
+        return False
+    return all(_cells_equal(x, y, tol=tol) for x, y in zip(row_a, row_b))
+
+
+def _sort_key_cell(val: Any) -> tuple[int, Any]:
+    if val is None:
+        return (0, "")
+    if isinstance(val, bool):
+        return (1, int(val))
+    if isinstance(val, float):
+        return (2, round(val, 5))
+    return (3, str(val))
+
+
+def _df_to_rows(df: pd.DataFrame) -> list[tuple[Any, ...]]:
+    return [
+        tuple(_normalize_cell(cell) for cell in row)
+        for row in df.itertuples(index=False, name=None)
+    ]
+
+
+def compare_dataframes(
+    gold_df: pd.DataFrame,
+    sys_df: pd.DataFrame,
+    order_sensitive: bool,
+    tol: float = NUMERIC_TOL,
+) -> tuple[bool, str]:
+    """Compare two DataFrames ignoring column aliases, with numeric tolerance."""
+    if gold_df.shape != sys_df.shape:
+        return (
+            False,
+            f"Shape mismatch: gold={gold_df.shape}, system={sys_df.shape}",
+        )
+    if gold_df.empty and sys_df.empty:
+        return True, "ok"
+
+    gold_rows = _df_to_rows(gold_df)
+    sys_rows = _df_to_rows(sys_df)
+
+    if order_sensitive:
+        for idx, (g_row, s_row) in enumerate(zip(gold_rows, sys_rows)):
+            if not _rows_equal(g_row, s_row, tol=tol):
+                return False, f"Row {idx} mismatch (order-sensitive): gold={g_row}, system={s_row}"
+        return True, "ok"
+
+    # Unordered multiset comparison with numeric tolerance.
+    gold_sorted = sorted(gold_rows, key=lambda r: tuple(_sort_key_cell(c) for c in r))
+    sys_sorted = sorted(sys_rows, key=lambda r: tuple(_sort_key_cell(c) for c in r))
+
+    if all(_rows_equal(g, s, tol=tol) for g, s in zip(gold_sorted, sys_sorted)):
+        return True, "ok"
+
+    # Fallback greedy matching for boundary float rounding cases near 1e-5.
+    unmatched = list(sys_sorted)
+    for g_row in gold_sorted:
+        match_idx: int | None = None
+        for idx, s_row in enumerate(unmatched):
+            if _rows_equal(g_row, s_row, tol=tol):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False, f"Unmatched gold row: {g_row}"
+        unmatched.pop(match_idx)
+
+    return True, "ok"
+
+
+def _extract_columns(sql: str) -> set[str]:
+    upper = sql.upper()
+    return {col for col in SCHEMA_COLUMNS if re.search(rf"\b{col}\b", upper)}
+
+
+def classify_failure(
+    *,
+    answerable: bool,
+    category: str,
+    gold_sql: str | None,
+    system_sql: str | None,
+    coverage: str,
+    error: str | None,
+    diff_reason: str,
+) -> str:
+    """Guess a failure type from gold SQL, system SQL, coverage, and error message."""
+    if not answerable:
+        return "answered_unanswerable"
+
+    err_lower = (error or "").lower()
+    sys_sql_clean = (system_sql or "").strip()
+
+    if sys_sql_clean.upper() == "CANNOT_ANSWER" or (
+        coverage == "none" and not err_lower.startswith("query failed") and "syntax" not in err_lower
+    ):
+        return "cannot_answer_wrongly"
+
+    if error:
+        if "no such column" in err_lower:
+            return "wrong_column"
+        if any(
+            tok in err_lower
+            for tok in ("syntax", "parse", "validator", "no such table", "execution", "query failed")
+        ):
+            return "syntax_error"
+
+    if not sys_sql_clean:
+        return "syntax_error"
+
+    gold_clean = (gold_sql or "").strip()
+    gold_cols = _extract_columns(gold_clean)
+    sys_cols = _extract_columns(sys_sql_clean)
+
+    gold_dates = {m.group(1).upper() for m in _DATE_RE.finditer(gold_clean)}
+    sys_dates = {m.group(1).upper() for m in _DATE_RE.finditer(sys_sql_clean)}
+    if (
+        category in {"age_from_dob", "date_year_month_buckets", "creation_date_ranges", "time_since_creation"}
+        or gold_dates != sys_dates
+    ):
+        if gold_dates or sys_dates:
+            return "wrong_date_logic"
+
+    if gold_cols != sys_cols:
+        return "wrong_column"
+
+    gold_aggs = sorted(m.group(1).upper() for m in _AGG_RE.finditer(gold_clean))
+    sys_aggs = sorted(m.group(1).upper() for m in _AGG_RE.finditer(sys_sql_clean))
+    if gold_aggs != sys_aggs:
+        return "wrong_aggregation"
+
+    gold_filters = sorted(m.group(1).upper() for m in _FILTER_RE.finditer(gold_clean))
+    sys_filters = sorted(m.group(1).upper() for m in _FILTER_RE.finditer(sys_sql_clean))
+    if gold_filters != sys_filters or "Shape mismatch" in diff_reason or "Unmatched" in diff_reason:
+        return "wrong_filter"
+
+    return "other"
+
+
+def _exec_readonly_sql(con: sqlite3.Connection, sql: str) -> pd.DataFrame:
+    return pd.read_sql_query(sql, con)
+
+
+def _filter_records(
+    records: list[dict[str, Any]],
+    split: str | None,
+    categories: set[str] | None,
+    ids: set[str] | None,
+    limit: int | None,
+    is_conversations: bool,
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for rec in records:
+        if split and rec.get("split") != split:
+            continue
+        if ids and rec.get("id") not in ids:
+            continue
+        if categories and not is_conversations and rec.get("category") not in categories:
+            continue
+        out.append(rec)
+    if limit is not None and limit >= 0:
+        out = out[:limit]
+    return out
+
+
+def _estimate_llm_calls(items: list[dict[str, Any]], is_conversations: bool) -> tuple[int, int]:
+    """Return (min_expected_calls, max_expected_calls) assuming cold cache."""
+    if is_conversations:
+        min_calls = 0
+        max_calls = 0
+        for conv in items:
+            for turn in conv.get("turns", []):
+                ft = turn.get("followup_type")
+                if ft in {"new_query", "refine_sql"}:
+                    min_calls += 2  # SQL gen + explanation
+                    max_calls += 4  # up to 3 SQL attempts + explanation
+                elif ft == "transform_result":
+                    min_calls += 2  # transform ops + explanation
+                    max_calls += 5  # possible fallback to refine_sql
+                elif ft == "explain_result":
+                    min_calls += 1  # explanation only
+                    max_calls += 1
+        return min_calls, max_calls
+
+    min_calls = 0
+    max_calls = 0
+    for rec in items:
+        if rec.get("answerable", True):
+            min_calls += 2  # SQL gen + explanation
+            max_calls += 4  # up to 3 SQL attempts + explanation
+        else:
+            min_calls += 1  # SQL gen -> CANNOT_ANSWER
+            max_calls += 2
+    return min_calls, max_calls
+
+
+def evaluate_single_turn(
+    questions: list[dict[str, Any]],
+    cfg: Config,
+    con: sqlite3.Connection,
+    tracker: LLMTracker,
+    delay: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Evaluate single-turn questions with route forced to 'data'."""
+    results: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
+
+    for idx, rec in enumerate(questions):
+        qid = str(rec["id"])
+        question = str(rec["question"])
+        category = str(rec["category"])
+        difficulty = str(rec["difficulty"])
+        split = str(rec["split"])
+        answerable = bool(rec["answerable"])
+        gold_sql = rec.get("gold_sql")
+        notes = str(rec.get("notes") or "")
+
+        if idx > 0 and delay > 0:
+            time.sleep(delay)
+
+        sid = f"eval_bank_{qid}"
+        sessions.reset_session(sid)
+
+        try:
+            resp = orchestrator_mod._handle_data_route(
+                session_id=sid,
+                cleaned_msg=question,
+                standalone=question,
+                followup_type="new_query",
+                is_router_fallback=False,
+                cfg=cfg,
+            )
+        except BudgetExhaustedError:
+            print(f"[BUDGET] Stopped at {qid} after {tracker.live_calls} live LLM calls.")
+            break
+
+        sys_sql = resp.sql
+        coverage = resp.coverage
+        sys_error = resp.error
+
+        passed = False
+        diff_reason = ""
+        failure_type: str | None = None
+
+        if not answerable:
+            is_refused = (
+                (isinstance(sys_sql, str) and sys_sql.strip().upper() == "CANNOT_ANSWER")
+                or coverage == "none"
+            )
+            if is_refused:
+                passed = True
+                diff_reason = "ok (refused unanswerable)"
+            else:
+                passed = False
+                diff_reason = f"Expected CANNOT_ANSWER or coverage=none, got coverage={coverage!r}, sql={sys_sql!r}"
+                failure_type = "answered_unanswerable"
+        else:
+            if not sys_sql or sys_sql.strip().upper() == "CANNOT_ANSWER" or sys_error:
+                passed = False
+                diff_reason = sys_error or f"No executable SQL returned (sql={sys_sql!r}, coverage={coverage!r})"
+            else:
+                try:
+                    gold_df = _exec_readonly_sql(con, str(gold_sql))
+                except Exception as exc:
+                    passed = False
+                    diff_reason = f"Gold SQL execution error: {exc}"
+                else:
+                    try:
+                        sys_df = _exec_readonly_sql(con, sys_sql)
+                    except Exception as exc:
+                        passed = False
+                        sys_error = f"System SQL execution error: {exc}"
+                        diff_reason = sys_error
+                    else:
+                        order_sensitive = _has_order_by_with_limit(gold_sql)
+                        passed, diff_reason = compare_dataframes(
+                            gold_df, sys_df, order_sensitive=order_sensitive
+                        )
+
+            if not passed:
+                failure_type = classify_failure(
+                    answerable=answerable,
+                    category=category,
+                    gold_sql=gold_sql,
+                    system_sql=sys_sql,
+                    coverage=coverage,
+                    error=sys_error,
+                    diff_reason=diff_reason,
+                )
+
+        row_result = {
+            "id": qid,
+            "category": category,
+            "difficulty": difficulty,
+            "split": split,
+            "answerable": answerable,
+            "question": question,
+            "gold_sql": gold_sql,
+            "system_sql": sys_sql,
+            "coverage": coverage,
+            "passed": passed,
+            "failure_type": failure_type,
+            "error": diff_reason if not passed else None,
+            "notes": notes,
+        }
+        results.append(row_result)
+        if not passed:
+            failures.append(row_result)
+
+        status_str = "PASS" if passed else f"FAIL ({failure_type})"
+        print(f"[{idx + 1}/{len(questions)}] {qid} ({category}/{difficulty}) -> {status_str}")
+
+    return results, failures
+
+
+def evaluate_conversations(
+    conversations: list[dict[str, Any]],
+    cfg: Config,
+    con: sqlite3.Connection,
+    tracker: LLMTracker,
+    delay: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Evaluate 3-turn conversations with route forced to 'data'."""
+    results: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
+    budget_hit = False
+
+    for c_idx, conv in enumerate(conversations):
+        if budget_hit:
+            break
+        cid = str(conv["id"])
+        split = str(conv.get("split", ""))
+        pattern = str(conv.get("pattern", ""))
+        sid = f"eval_conv_{cid}"
+        sessions.reset_session(sid)
+
+        gold_last_df: pd.DataFrame | None = None
+
+        for turn in conv.get("turns", []):
+            if (c_idx > 0 or turn["turn"] > 1) and delay > 0:
+                time.sleep(delay)
+
+            tnum = int(turn["turn"])
+            tid = f"{cid}.T{tnum}"
+            question = str(turn["question"])
+            ftype = str(turn["followup_type"])
+            gold_sql = turn.get("gold_sql")
+            gold_op = turn.get("gold_result_op")
+            notes = str(turn.get("notes") or "")
+
+            try:
+                resp = orchestrator_mod._handle_data_route(
+                    session_id=sid,
+                    cleaned_msg=question,
+                    standalone=question,
+                    followup_type=ftype,
+                    is_router_fallback=False,
+                    cfg=cfg,
+                )
+            except BudgetExhaustedError:
+                print(f"[BUDGET] Stopped at {tid} after {tracker.live_calls} live LLM calls.")
+                budget_hit = True
+                break
+
+            passed = False
+            diff_reason = ""
+            failure_type: str | None = None
+            sys_sql = resp.sql
+            sys_error = resp.error
+
+            if ftype in {"new_query", "refine_sql"}:
+                gold_df = _exec_readonly_sql(con, str(gold_sql))
+                gold_last_df = gold_df
+                if not sys_sql or sys_error:
+                    passed = False
+                    diff_reason = sys_error or "No SQL returned"
+                else:
+                    try:
+                        sys_df = _exec_readonly_sql(con, sys_sql)
+                        passed, diff_reason = compare_dataframes(
+                            gold_df,
+                            sys_df,
+                            order_sensitive=_has_order_by_with_limit(gold_sql),
+                        )
+                    except Exception as exc:
+                        passed = False
+                        sys_error = f"System SQL execution error: {exc}"
+                        diff_reason = sys_error
+
+            elif ftype == "transform_result":
+                if gold_last_df is None:
+                    passed = False
+                    diff_reason = "No prior gold DataFrame for transform_result"
+                else:
+                    gold_df, _ = orchestrator_mod._apply_transform_ops(
+                        gold_last_df, gold_op, standalone=question
+                    )
+                    gold_last_df = gold_df
+                    if sys_error or resp.coverage != "full":
+                        passed = False
+                        diff_reason = sys_error or f"Unexpected coverage={resp.coverage!r}"
+                    else:
+                        sys_df = pd.DataFrame(resp.rows, columns=resp.columns)
+                        order_sensitive = any(
+                            op.get("op") in {"sort", "limit"} for op in (gold_op or [])
+                        )
+                        passed, diff_reason = compare_dataframes(
+                            gold_df, sys_df, order_sensitive=order_sensitive
+                        )
+
+            elif ftype == "explain_result":
+                if resp.coverage == "full" and not sys_error and bool((resp.answer or "").strip()):
+                    passed = True
+                    diff_reason = "ok"
+                else:
+                    passed = False
+                    diff_reason = sys_error or f"Empty answer or coverage={resp.coverage!r}"
+
+            if not passed:
+                failure_type = classify_failure(
+                    answerable=True,
+                    category=ftype,
+                    gold_sql=gold_sql,
+                    system_sql=sys_sql,
+                    coverage=resp.coverage,
+                    error=sys_error,
+                    diff_reason=diff_reason,
+                )
+
+            turn_result = {
+                "id": tid,
+                "category": ftype,
+                "difficulty": pattern or "conversation",
+                "split": split,
+                "answerable": True,
+                "question": question,
+                "gold_sql": gold_sql,
+                "system_sql": sys_sql,
+                "coverage": resp.coverage,
+                "passed": passed,
+                "failure_type": failure_type,
+                "error": diff_reason if not passed else None,
+                "notes": notes,
+            }
+            results.append(turn_result)
+            if not passed:
+                failures.append(turn_result)
+
+            status_str = "PASS" if passed else f"FAIL ({failure_type})"
+            print(f"[{c_idx + 1}/{len(conversations)}] {tid} ({ftype}) -> {status_str}")
+
+    return results, failures
+
+
+def _md_escape(text: Any) -> str:
+    if text is None:
+        return "null"
+    return str(text).replace("|", "\\|").replace("\n", " ").strip()
+
+
+def write_report(
+    report_path: Path,
+    results: list[dict[str, Any]],
+    failures: list[dict[str, Any]],
+    *,
+    cfg: Config,
+    tracker: LLMTracker,
+    args: argparse.Namespace,
+) -> None:
+    total = len(results)
+    passed = sum(1 for r in results if r["passed"])
+    acc = (100.0 * passed / total) if total else 0.0
+
+    ans_rows = [r for r in results if r["answerable"]]
+    unans_rows = [r for r in results if not r["answerable"]]
+    ans_passed = sum(1 for r in ans_rows if r["passed"])
+    unans_passed = sum(1 for r in unans_rows if r["passed"])
+
+    lines: list[str] = [
+        "# Bank Evaluation Report",
+        "",
+        f"- **Generated (UTC):** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
+        f"- **Mode:** {'conversations' if args.conversations else 'single-turn'}",
+        f"- **Provider / Model:** `{cfg.llm_provider}` / `{cfg.llm_model}`",
+        f"- **Filters:** split=`{args.split or 'all'}`, category=`{args.category or 'all'}`, "
+        f"ids=`{args.ids or 'all'}`, limit=`{args.limit}`",
+        f"- **LLM Calls:** live=`{tracker.live_calls}`, cache_hits=`{tracker.cache_hits}`, "
+        f"budget=`{args.budget if args.budget is not None else 'unlimited'}`",
+        "",
+        "## Overall Accuracy",
+        "",
+        f"- **Overall:** **{passed}/{total} ({acc:.2f}%)**",
+    ]
+    if ans_rows:
+        lines.append(
+            f"- **Answerable:** {ans_passed}/{len(ans_rows)} ({100.0 * ans_passed / len(ans_rows):.2f}%)"
+        )
+    if unans_rows:
+        lines.append(
+            f"- **Unanswerable:** {unans_passed}/{len(unans_rows)} ({100.0 * unans_passed / len(unans_rows):.2f}%)"
+        )
+
+    # Accuracy per category
+    lines.extend(["", "## Accuracy by Category", "", "| Category | Passed | Total | Accuracy |", "| :--- | ---: | ---: | ---: |"])
+    by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in results:
+        by_cat[str(r["category"])].append(r)
+    for cat in sorted(by_cat):
+        rows = by_cat[cat]
+        p = sum(1 for r in rows if r["passed"])
+        lines.append(f"| `{cat}` | {p} | {len(rows)} | {100.0 * p / len(rows):.2f}% |")
+
+    # Accuracy per difficulty
+    lines.extend(["", "## Accuracy by Difficulty", "", "| Difficulty | Passed | Total | Accuracy |", "| :--- | ---: | ---: | ---: |"])
+    by_diff: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in results:
+        by_diff[str(r["difficulty"])].append(r)
+    diff_order = [d for d in ("easy", "medium", "hard") if d in by_diff] + sorted(
+        d for d in by_diff if d not in {"easy", "medium", "hard"}
+    )
+    for diff in diff_order:
+        rows = by_diff[diff]
+        p = sum(1 for r in rows if r["passed"])
+        lines.append(f"| `{diff}` | {p} | {len(rows)} | {100.0 * p / len(rows):.2f}% |")
+
+    # Failure type breakdown
+    lines.extend(["", "## Failure Summary", ""])
+    if not failures:
+        lines.append("No failures recorded.")
+    else:
+        ft_counts = Counter(str(f.get("failure_type") or "other") for f in failures)
+        lines.extend(["| Failure Type | Count |", "| :--- | ---: |"])
+        for ftype in FAILURE_TYPES:
+            if ft_counts[ftype]:
+                lines.append(f"| `{ftype}` | {ft_counts[ftype]} |")
+
+        lines.extend(
+            [
+                "",
+                "## Failures",
+                "",
+                "| ID | Category | Difficulty | Failure Type | Question | Gold SQL | System SQL | Reason |",
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for f in failures:
+            lines.append(
+                f"| `{_md_escape(f['id'])}` "
+                f"| `{_md_escape(f['category'])}` "
+                f"| `{_md_escape(f['difficulty'])}` "
+                f"| `{_md_escape(f['failure_type'])}` "
+                f"| {_md_escape(f['question'])} "
+                f"| `{_md_escape(f['gold_sql'])}` "
+                f"| `{_md_escape(f['system_sql'])}` "
+                f"| {_md_escape(f['error'])} |"
+            )
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_failures_jsonl(failures_path: Path, failures: list[dict[str, Any]]) -> None:
+    failures_path.parent.mkdir(parents=True, exist_ok=True)
+    with failures_path.open("w", encoding="utf-8") as fh:
+        for rec in failures:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run NL2SQL execution-accuracy evaluation on the question bank."
+    )
+    parser.add_argument("--split", choices=("train", "dev", "test"), default=None)
+    parser.add_argument(
+        "--category",
+        type=str,
+        default=None,
+        help="Filter by category (comma-separated for multiple).",
+    )
+    parser.add_argument(
+        "--ids",
+        type=str,
+        default=None,
+        help="Filter by comma-separated IDs (e.g. Q001,Q002 or C001).",
+    )
+    parser.add_argument("--limit", type=int, default=None, help="Max items to evaluate.")
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.0,
+        help="Seconds to sleep between evaluated items/turns.",
+    )
+    parser.add_argument(
+        "--budget",
+        type=int,
+        default=None,
+        help="Maximum number of live (uncached) LLM calls allowed.",
+    )
+    parser.add_argument(
+        "--conversations",
+        action="store_true",
+        help="Evaluate eval/bank/conversations.jsonl instead of single-turn questions.",
+    )
+    parser.add_argument(
+        "--llm-cache",
+        action="store_true",
+        help="Enable on-disk LLM reply cache keyed by provider, model, system prompt, and user prompt.",
+    )
+    parser.add_argument("--questions-path", type=Path, default=DEFAULT_QUESTIONS_PATH)
+    parser.add_argument("--conversations-path", type=Path, default=DEFAULT_CONVERSATIONS_PATH)
+    parser.add_argument("--report-path", type=Path, default=DEFAULT_REPORT_PATH)
+    parser.add_argument("--failures-path", type=Path, default=DEFAULT_FAILURES_PATH)
+    parser.add_argument("--llm-cache-path", type=Path, default=DEFAULT_LLM_CACHE_PATH)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    cfg = load_config()
+    # Disable the app's internal SQL/explanation cache during eval so --llm-cache controls caching.
+    eval_cfg = replace(cfg, cache_enabled=False)
+
+    categories = (
+        {c.strip() for c in args.category.split(",") if c.strip()}
+        if args.category
+        else None
+    )
+    ids = {i.strip() for i in args.ids.split(",") if i.strip()} if args.ids else None
+
+    source_path = args.conversations_path if args.conversations else args.questions_path
+    all_items = _load_jsonl(source_path)
+    items = _filter_records(
+        all_items,
+        split=args.split,
+        categories=categories,
+        ids=ids,
+        limit=args.limit,
+        is_conversations=args.conversations,
+    )
+
+    min_calls, max_calls = _estimate_llm_calls(items, is_conversations=args.conversations)
+    budget_note = f" (capped by --budget {args.budget})" if args.budget is not None else ""
+    cache_note = "enabled" if args.llm_cache else "disabled"
+    item_label = "conversations" if args.conversations else "questions"
+
+    print(
+        f"Planned evaluation: {len(items)} {item_label} | "
+        f"estimated LLM calls: {min_calls}–{max_calls}{budget_note} | "
+        f"llm-cache: {cache_note} | provider={eval_cfg.llm_provider} model={eval_cfg.llm_model}"
+    )
+
+    if not items:
+        print("No items matched the given filters.")
+        return 0
+
+    db_path = Path(eval_cfg.db_path)
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+
+    llm_cache = DiskLLMCache(args.llm_cache_path) if args.llm_cache else None
+    tracker = LLMTracker(budget=args.budget, cache=llm_cache)
+
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        with patch_llm_generate(tracker):
+            if args.conversations:
+                results, failures = evaluate_conversations(
+                    items, eval_cfg, con, tracker, delay=args.delay
+                )
+            else:
+                results, failures = evaluate_single_turn(
+                    items, eval_cfg, con, tracker, delay=args.delay
+                )
+    finally:
+        con.close()
+        if llm_cache is not None:
+            llm_cache.close()
+
+    write_report(
+        args.report_path,
+        results,
+        failures,
+        cfg=eval_cfg,
+        tracker=tracker,
+        args=args,
+    )
+    write_failures_jsonl(args.failures_path, failures)
+
+    total = len(results)
+    passed = sum(1 for r in results if r["passed"])
+    acc = (100.0 * passed / total) if total else 0.0
+    print(
+        f"\nDone: {passed}/{total} passed ({acc:.2f}%) | "
+        f"live LLM calls={tracker.live_calls} | cache hits={tracker.cache_hits}"
+    )
+    print(f"Report written to {args.report_path}")
+    print(f"Failures written to {args.failures_path} ({len(failures)} failures)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

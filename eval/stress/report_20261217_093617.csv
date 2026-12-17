@@ -1,0 +1,11 @@
+session,turn,route,context_tokens,prompt_tokens,completion_tokens,total_tokens,retrieved_chunk_count,latency_ms,cache_hit,error
+stress_long_1,1,rules,0,3510,461,3971,10,1941.58,False,
+stress_long_1,2,rules,142,3491,316,3807,9,2376.86,False,
+stress_long_1,3,rules,202,3709,317,4026,10,2417.12,False,
+stress_long_1,4,smalltalk,274,1577,88,1665,0,503.47,False,
+stress_long_1,5,data,205,3425,318,3743,0,2420.84,False,
+stress_long_1,6,data,252,2218,340,2558,0,1664.84,True,
+stress_long_1,7,rules,252,3614,480,4094,10,2931.73,False,
+stress_long_1,8,out_of_scope,296,1586,79,1665,0,590.19,False,
+stress_long_1,9,rules,329,3725,748,4473,11,3422.91,False,
+stress_long_1,10,rules,397,3774,563,4337,10,2406.05,False,
