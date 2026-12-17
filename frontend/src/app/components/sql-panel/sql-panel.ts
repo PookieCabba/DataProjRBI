@@ -1,3 +1,4 @@
+// Component displaying the generated SQLite query with copy support.
 import { Component, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';

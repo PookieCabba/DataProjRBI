@@ -1,3 +1,4 @@
+// Main chat page container managing conversation turns, session state, and API calls.
 import { Component, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';

@@ -1,3 +1,4 @@
+// Component rendering the scrollable list of user and assistant chat messages.
 import { Component, ElementRef, computed, effect, input, output, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';

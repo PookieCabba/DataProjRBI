@@ -1,3 +1,4 @@
+// Compact clickable citation chip linking to an RBI circular paragraph.
 import { Component, computed, input, output } from '@angular/core';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';

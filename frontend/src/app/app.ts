@@ -1,3 +1,4 @@
+// Root Angular application component hosting the chat and analytics workspace.
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';

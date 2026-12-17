@@ -1,0 +1,59 @@
+# Fallback file descriptions and top-level folder summaries for scripts/build_index.py.
+
+folders:
+  Root: Top-level entrypoints, configuration, documentation, and dependency manifests.
+  .githooks: Local Git hooks for automated repository maintenance.
+  api: FastAPI HTTP server exposing chat, query, and schema endpoints.
+  cache: Caching layer for SQL generation, query results, explanations, and charts.
+  chat: Multi-turn chat router, session state, context builder, and orchestrator.
+  data: Local SQLite customer schema dictionary and RBI KYC circular source artifacts.
+  db: SQLite database connection, schema introspection, and synthetic seeding scripts.
+  eval: Evaluation question banks, harnesses, stress tests, and generated reports.
+  frontend: Angular single-page web UI for asking KYC and analytics questions.
+  llm: Swappable LLM client, prompt templates, and banking SQL glossary.
+  pipeline: End-to-end NL2SQL pipeline (SQL generation, validation, execution, explanation, charts).
+  rag: RBI KYC circular PDF extraction, chunking, indexing, retrieval, and grounded answering.
+  scripts: Standalone developer utility and index-generation scripts.
+  tests: Pytest unit and integration test suite.
+
+files:
+  # Root & hooks
+  .env.example: Example environment variable template for API keys, model, and runtime settings.
+  .gitignore: Git ignore rules for virtualenvs, caches, logs, and local secrets.
+  requirements.txt: Pinned Python package dependencies for the backend and evaluation tools.
+  .githooks/pre-commit: Git pre-commit hook that regenerates and stages INDEX.md.
+
+  # Data assets
+  data/customer_data_dictionary.csv: Column definitions, enumerations, and MDA remarks for the customer table.
+  data/circular/kyc_directions_2025.pdf: Source RBI Master Direction on KYC (2025) PDF document.
+  data/circular/pages.jsonl: Extracted per-page text records from the RBI KYC circular PDF.
+  data/circular/chunks.jsonl: Chunked circular paragraphs with metadata for vector indexing.
+
+  # Evaluation datasets & caches
+  eval/rag_questions.json: Evaluation benchmark questions and expected citations for circular RAG.
+  eval/router_questions.json: Labeled questions for evaluating chat route classification.
+  eval/bank/questions.jsonl: 300 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
+  eval/bank/conversations.jsonl: 60 three-turn analyst follow-up conversations with gold SQL and result ops.
+  eval/bank/llm_cache.sqlite: On-disk SQLite cache of LLM replies used by run_bank_eval.py.
+  eval/failures.jsonl: Failure records emitted by the latest bank evaluation run.
+
+  # Scripts metadata
+  scripts/index_descriptions.yaml: Fallback file descriptions and folder summaries for INDEX.md generation.
+
+  # Frontend configuration, assets, and spec files
+  frontend/.editorconfig: Editor formatting rules for the Angular frontend workspace.
+  frontend/.gitignore: Git ignore rules for Angular build outputs and node_modules.
+  frontend/.prettierrc: Prettier code formatting configuration for frontend source files.
+  frontend/.vscode/extensions.json: Recommended VS Code extensions for Angular development.
+  frontend/.vscode/launch.json: VS Code debug launch configurations for the Angular app.
+  frontend/.vscode/tasks.json: VS Code build and test task definitions for the frontend.
+  frontend/angular.json: Angular CLI workspace build, serve, and test configuration.
+  frontend/package.json: Frontend npm dependencies and build/test scripts.
+  frontend/package-lock.json: Locked npm dependency tree for reproducible frontend installs.
+  frontend/proxy.conf.json: Angular dev-server proxy forwarding /api requests to the FastAPI backend.
+  frontend/public/favicon.ico: Browser favicon icon for the web application.
+  frontend/tsconfig.json: Base TypeScript compiler configuration for the Angular workspace.
+  frontend/tsconfig.app.json: TypeScript compiler configuration for the Angular application bundle.
+  frontend/tsconfig.spec.json: TypeScript compiler configuration for Angular unit tests.
+  frontend/src/**/*.spec.ts: Angular unit test spec file.
+

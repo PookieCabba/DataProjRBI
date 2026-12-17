@@ -1,3 +1,4 @@
+// Component displaying tabular SQL query results with CSV export support.
 import { Component, computed, effect, inject, input, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';

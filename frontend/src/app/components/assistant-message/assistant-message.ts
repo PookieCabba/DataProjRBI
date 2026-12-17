@@ -1,3 +1,4 @@
+// Component rendering a single assistant chat turn with SQL, table, chart, and citations.
 import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';

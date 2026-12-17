@@ -1,3 +1,4 @@
+// TypeScript interfaces for backend chat, query, citation, and schema API payloads.
 export interface ChartSpec {
   chart: 'bar' | 'line' | 'pie' | 'none';
   x?: string;

@@ -1,3 +1,4 @@
+// Helper utility to serialize query result tables and trigger CSV downloads.
 const FORMULA_PREFIX_RE = /^[=+\-@]/;
 const PLAIN_NUMBER_RE = /^[+-]?\d+(\.\d+)?$/;
 

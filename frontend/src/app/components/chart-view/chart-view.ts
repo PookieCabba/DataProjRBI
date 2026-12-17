@@ -1,3 +1,4 @@
+// Component rendering Plotly figures returned by the backend chart stage.
 import {
   Component,
   ElementRef,

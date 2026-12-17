@@ -4,25 +4,33 @@
 
 ## Root
 
-- `.env.example` - No description yet
-- `.gitignore` - No description yet
+Top-level entrypoints, configuration, documentation, and dependency manifests.
+
+- `.env.example` - Example environment variable template for API keys, model, and runtime settings.
+- `.gitignore` - Git ignore rules for virtualenvs, caches, logs, and local secrets.
 - `HANDOFF.md` - nl2sql — Session Handoff
 - `PROJECT_CONTEXT.md` - nl2sql — Project Context
 - `README.md` - nl2sql
 - `app.py` - Streamlit UI entry point for nl2sql.
 - `config.py` - Application configuration loaded from environment variables.
-- `requirements.txt` - No description yet
+- `requirements.txt` - Pinned Python package dependencies for the backend and evaluation tools.
 
 ## .githooks
 
-- `.githooks/pre-commit` - No description yet
+Local Git hooks for automated repository maintenance.
+
+- `.githooks/pre-commit` - Git pre-commit hook that regenerates and stages INDEX.md.
 
 ## api
+
+FastAPI HTTP server exposing chat, query, and schema endpoints.
 
 - `api/__init__.py` - FastAPI HTTP API package for nl2sql.
 - `api/main.py` - FastAPI HTTP API exposing the nl2sql pipeline.
 
 ## cache
+
+Caching layer for SQL generation, query results, explanations, and charts.
 
 - `cache/__init__.py` - In-memory and Hazelcast caches for SQL generation, query results, and explanations.
 - `cache/_lru.py` - Thread-safe in-memory LRU + TTL cache primitive.
@@ -31,6 +39,8 @@
 - `cache/sql_cache.py` - JSON-serialized Question-to-SQL, Explanation, and Chart caches backed by CacheBackend.
 
 ## chat
+
+Multi-turn chat router, session state, context builder, and orchestrator.
 
 - `chat/__init__.py` - Phase 2B-D chat routing and orchestration package.
 - `chat/context.py` - Compact per-turn conversation context with hard token budget.
@@ -41,12 +51,16 @@
 
 ## data
 
-- `data/circular/chunks.jsonl` - No description yet
-- `data/circular/kyc_directions_2025.pdf` - No description yet
-- `data/circular/pages.jsonl` - No description yet
-- `data/customer_data_dictionary.csv` - No description yet
+Local SQLite customer schema dictionary and RBI KYC circular source artifacts.
+
+- `data/circular/chunks.jsonl` - Chunked circular paragraphs with metadata for vector indexing.
+- `data/circular/kyc_directions_2025.pdf` - Source RBI Master Direction on KYC (2025) PDF document.
+- `data/circular/pages.jsonl` - Extracted per-page text records from the RBI KYC circular PDF.
+- `data/customer_data_dictionary.csv` - Column definitions, enumerations, and MDA remarks for the customer table.
 
 ## db
+
+SQLite database connection, schema introspection, and synthetic seeding scripts.
 
 - `db/__init__.py` - Database package.
 - `db/connection.py` - Database connection helpers for SQLite via SQLAlchemy.
@@ -55,13 +69,15 @@
 
 ## eval
 
+Evaluation question banks, harnesses, stress tests, and generated reports.
+
 - `eval/*_report*.md` - Generated evaluation Markdown reports (4 files)
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
-- `eval/bank/conversations.jsonl` - No description yet
-- `eval/bank/questions.jsonl` - No description yet
+- `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
+- `eval/bank/questions.jsonl` - 300 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
-- `eval/rag_questions.json` - No description yet
-- `eval/router_questions.json` - No description yet
+- `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
+- `eval/router_questions.json` - Labeled questions for evaluating chat route classification.
 - `eval/run_answer_eval.py` - Run rag.answerer on eval/rag_questions.json and write eval/answer_report.md for manual review.
 - `eval/run_bank_eval.py` - Evaluate the NL2SQL data pipeline against eval/bank/questions.jsonl or conversations.jsonl.
 - `eval/run_retrieval_eval.py` - Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls).
@@ -72,72 +88,76 @@
 
 ## frontend
 
-- `frontend/.editorconfig` - No description yet
-- `frontend/.gitignore` - No description yet
-- `frontend/.prettierrc` - No description yet
-- `frontend/.vscode/extensions.json` - No description yet
-- `frontend/.vscode/launch.json` - No description yet
-- `frontend/.vscode/tasks.json` - No description yet
+Angular single-page web UI for asking KYC and analytics questions.
+
+- `frontend/.editorconfig` - Editor formatting rules for the Angular frontend workspace.
+- `frontend/.gitignore` - Git ignore rules for Angular build outputs and node_modules.
+- `frontend/.prettierrc` - Prettier code formatting configuration for frontend source files.
+- `frontend/.vscode/extensions.json` - Recommended VS Code extensions for Angular development.
+- `frontend/.vscode/launch.json` - VS Code debug launch configurations for the Angular app.
+- `frontend/.vscode/tasks.json` - VS Code build and test task definitions for the frontend.
 - `frontend/README.md` - Frontend
-- `frontend/angular.json` - No description yet
-- `frontend/package-lock.json` - No description yet
-- `frontend/package.json` - No description yet
-- `frontend/proxy.conf.json` - No description yet
-- `frontend/public/favicon.ico` - No description yet
-- `frontend/src/app/app.config.ts` - No description yet
-- `frontend/src/app/app.html` - No description yet
-- `frontend/src/app/app.scss` - No description yet
-- `frontend/src/app/app.spec.ts` - No description yet
-- `frontend/src/app/app.ts` - No description yet
-- `frontend/src/app/components/answer-panel/answer-panel.html` - No description yet
-- `frontend/src/app/components/answer-panel/answer-panel.scss` - No description yet
-- `frontend/src/app/components/answer-panel/answer-panel.ts` - No description yet
-- `frontend/src/app/components/assistant-message/assistant-message.html` - No description yet
-- `frontend/src/app/components/assistant-message/assistant-message.scss` - No description yet
-- `frontend/src/app/components/assistant-message/assistant-message.ts` - No description yet
-- `frontend/src/app/components/chart-view/chart-view.html` - No description yet
-- `frontend/src/app/components/chart-view/chart-view.scss` - No description yet
-- `frontend/src/app/components/chart-view/chart-view.ts` - No description yet
-- `frontend/src/app/components/chat-page/chat-page.html` - No description yet
-- `frontend/src/app/components/chat-page/chat-page.scss` - No description yet
+- `frontend/angular.json` - Angular CLI workspace build, serve, and test configuration.
+- `frontend/package-lock.json` - Locked npm dependency tree for reproducible frontend installs.
+- `frontend/package.json` - Frontend npm dependencies and build/test scripts.
+- `frontend/proxy.conf.json` - Angular dev-server proxy forwarding /api requests to the FastAPI backend.
+- `frontend/public/favicon.ico` - Browser favicon icon for the web application.
+- `frontend/src/app/app.config.ts` - Root Angular application providers and HTTP client configuration.
+- `frontend/src/app/app.html` - Root application shell template.
+- `frontend/src/app/app.scss` - Root application layout styles.
+- `frontend/src/app/app.spec.ts` - Angular unit test spec file.
+- `frontend/src/app/app.ts` - Root Angular application component hosting the chat and analytics workspace.
+- `frontend/src/app/components/answer-panel/answer-panel.html` - Template for rendering the answer text and metadata panel.
+- `frontend/src/app/components/answer-panel/answer-panel.scss` - Styles for the answer panel component.
+- `frontend/src/app/components/answer-panel/answer-panel.ts` - Component displaying plain-English answers, errors, and source citations.
+- `frontend/src/app/components/assistant-message/assistant-message.html` - Template for an assistant message bubble and attached analytics panels.
+- `frontend/src/app/components/assistant-message/assistant-message.scss` - Styles for assistant message bubbles and collapsible panels.
+- `frontend/src/app/components/assistant-message/assistant-message.ts` - Component rendering a single assistant chat turn with SQL, table, chart, and citations.
+- `frontend/src/app/components/chart-view/chart-view.html` - Template hosting the interactive Plotly chart container.
+- `frontend/src/app/components/chart-view/chart-view.scss` - Styles for the Plotly chart container.
+- `frontend/src/app/components/chart-view/chart-view.ts` - Component rendering Plotly figures returned by the backend chart stage.
+- `frontend/src/app/components/chat-page/chat-page.html` - Template for the main chat workspace layout.
+- `frontend/src/app/components/chat-page/chat-page.scss` - Styles for the main chat workspace page.
 - `frontend/src/app/components/chat-page/chat-page.spec.ts` - Shift+Enter should not send
-- `frontend/src/app/components/chat-page/chat-page.ts` - No description yet
-- `frontend/src/app/components/history-sidebar/history-sidebar.html` - No description yet
-- `frontend/src/app/components/history-sidebar/history-sidebar.scss` - No description yet
-- `frontend/src/app/components/history-sidebar/history-sidebar.ts` - No description yet
-- `frontend/src/app/components/message-list/message-list.html` - No description yet
-- `frontend/src/app/components/message-list/message-list.scss` - No description yet
-- `frontend/src/app/components/message-list/message-list.ts` - Track reactive dependencies so the list scrolls as turns arrive.
-- `frontend/src/app/components/question-form/question-form.html` - No description yet
-- `frontend/src/app/components/question-form/question-form.scss` - No description yet
-- `frontend/src/app/components/question-form/question-form.ts` - No description yet
-- `frontend/src/app/components/results-table/results-table.html` - No description yet
-- `frontend/src/app/components/results-table/results-table.scss` - No description yet
-- `frontend/src/app/components/results-table/results-table.ts` - No description yet
-- `frontend/src/app/components/schema-panel/schema-panel.html` - No description yet
-- `frontend/src/app/components/schema-panel/schema-panel.scss` - No description yet
-- `frontend/src/app/components/schema-panel/schema-panel.ts` - No description yet
-- `frontend/src/app/components/source-chip/source-chip.html` - No description yet
-- `frontend/src/app/components/source-chip/source-chip.scss` - No description yet
-- `frontend/src/app/components/source-chip/source-chip.ts` - No description yet
-- `frontend/src/app/components/source-panel/source-panel.html` - No description yet
-- `frontend/src/app/components/source-panel/source-panel.scss` - No description yet
-- `frontend/src/app/components/source-panel/source-panel.ts` - No description yet
-- `frontend/src/app/components/sql-panel/sql-panel.html` - No description yet
-- `frontend/src/app/components/sql-panel/sql-panel.scss` - No description yet
-- `frontend/src/app/components/sql-panel/sql-panel.ts` - No description yet
-- `frontend/src/app/models/api.models.ts` - No description yet
-- `frontend/src/app/services/api.service.ts` - No description yet
-- `frontend/src/app/utils/csv-export.spec.ts` - No description yet
-- `frontend/src/app/utils/csv-export.ts` - No description yet
-- `frontend/src/index.html` - No description yet
-- `frontend/src/main.ts` - No description yet
-- `frontend/src/styles.scss` - No description yet
-- `frontend/tsconfig.app.json` - No description yet
-- `frontend/tsconfig.json` - No description yet
-- `frontend/tsconfig.spec.json` - No description yet
+- `frontend/src/app/components/chat-page/chat-page.ts` - Main chat page container managing conversation turns, session state, and API calls.
+- `frontend/src/app/components/history-sidebar/history-sidebar.html` - Template for the question history sidebar.
+- `frontend/src/app/components/history-sidebar/history-sidebar.scss` - Styles for the question history sidebar.
+- `frontend/src/app/components/history-sidebar/history-sidebar.ts` - Sidebar component listing recent questions and session controls.
+- `frontend/src/app/components/message-list/message-list.html` - Template for the chronological chat message list.
+- `frontend/src/app/components/message-list/message-list.scss` - Styles for the scrollable chat message list.
+- `frontend/src/app/components/message-list/message-list.ts` - Component rendering the scrollable list of user and assistant chat messages.
+- `frontend/src/app/components/question-form/question-form.html` - Template for the question composer input and submit controls.
+- `frontend/src/app/components/question-form/question-form.scss` - Styles for the question composer form.
+- `frontend/src/app/components/question-form/question-form.ts` - Input form component for submitting natural-language questions.
+- `frontend/src/app/components/results-table/results-table.html` - Template for the scrollable SQL results data table.
+- `frontend/src/app/components/results-table/results-table.scss` - Styles for the SQL results data table.
+- `frontend/src/app/components/results-table/results-table.ts` - Component displaying tabular SQL query results with CSV export support.
+- `frontend/src/app/components/schema-panel/schema-panel.html` - Template for the collapsible database schema viewer.
+- `frontend/src/app/components/schema-panel/schema-panel.scss` - Styles for the database schema viewer panel.
+- `frontend/src/app/components/schema-panel/schema-panel.ts` - Component displaying the introspected database schema reference.
+- `frontend/src/app/components/source-chip/source-chip.html` - Template for an inline citation source chip.
+- `frontend/src/app/components/source-chip/source-chip.scss` - Styles for inline citation source chips.
+- `frontend/src/app/components/source-chip/source-chip.ts` - Compact clickable citation chip linking to an RBI circular paragraph.
+- `frontend/src/app/components/source-panel/source-panel.html` - Template for the citation excerpt side panel.
+- `frontend/src/app/components/source-panel/source-panel.scss` - Styles for the citation excerpt side panel.
+- `frontend/src/app/components/source-panel/source-panel.ts` - Drawer panel displaying full RBI circular citation excerpts.
+- `frontend/src/app/components/sql-panel/sql-panel.html` - Template for the generated SQL code panel.
+- `frontend/src/app/components/sql-panel/sql-panel.scss` - Styles for the generated SQL code panel.
+- `frontend/src/app/components/sql-panel/sql-panel.ts` - Component displaying the generated SQLite query with copy support.
+- `frontend/src/app/models/api.models.ts` - TypeScript interfaces for backend chat, query, citation, and schema API payloads.
+- `frontend/src/app/services/api.service.ts` - Angular HTTP service communicating with FastAPI chat, query, and schema endpoints.
+- `frontend/src/app/utils/csv-export.spec.ts` - Angular unit test spec file.
+- `frontend/src/app/utils/csv-export.ts` - Helper utility to serialize query result tables and trigger CSV downloads.
+- `frontend/src/index.html` - Root HTML shell for the nl2sql Angular web application.
+- `frontend/src/main.ts` - Angular application bootstrap entrypoint.
+- `frontend/src/styles.scss` - Global design tokens, typography, and base styles for the Angular UI.
+- `frontend/tsconfig.app.json` - TypeScript compiler configuration for the Angular application bundle.
+- `frontend/tsconfig.json` - Base TypeScript compiler configuration for the Angular workspace.
+- `frontend/tsconfig.spec.json` - TypeScript compiler configuration for Angular unit tests.
 
 ## llm
+
+Swappable LLM client, prompt templates, and banking SQL glossary.
 
 - `llm/__init__.py` - LLM client and prompt package.
 - `llm/client.py` - Swappable LLM client with retry, error handling, usage tracking, and JSONL call logging.
@@ -145,6 +165,8 @@
 - `llm/prompts.py` - Prompt templates for SQL generation and result explanation.
 
 ## pipeline
+
+End-to-end NL2SQL pipeline (SQL generation, validation, execution, explanation, charts).
 
 - `pipeline/__init__.py` - NL-to-SQL pipeline package.
 - `pipeline/charts.py` - Optional Plotly chart specification generator and figure builder.
@@ -156,6 +178,8 @@
 
 ## rag
 
+RBI KYC circular PDF extraction, chunking, indexing, retrieval, and grounded answering.
+
 - `rag/__init__.py` - Phase 2A Circular RAG package.
 - `rag/answerer.py` - Grounded RAG answerer for the RBI KYC Directions 2025 circular.
 - `rag/chunker.py` - Structure-aware chunker for the RBI KYC Directions 2025 circular.
@@ -166,13 +190,18 @@
 
 ## scripts
 
+Standalone developer utility and index-generation scripts.
+
 - `scripts/build_index.py` - Generate INDEX.md at the repository root listing project files and one-line descriptions.
+- `scripts/index_descriptions.yaml` - Fallback file descriptions and folder summaries for INDEX.md generation.
 - `scripts/test_charts.py` - Test script for pipeline.charts with 3 hand-made DataFrames.
 - `scripts/test_explainer.py` - Test script for pipeline.explainer using a hand-made DataFrame.
 - `scripts/test_llm.py` - Minimal smoke test for llm.client.generate.
 - `scripts/test_sql_gen.py` - Test script for NL-to-SQL generation across 8 varied sample questions.
 
 ## tests
+
+Pytest unit and integration test suite.
 
 - `tests/test_ack_and_related.py` - Mocked unit tests for ack route, related_sections on coverage=none, and concept questions.
 - `tests/test_anchor_retrieval.py` - Unit tests with fake chunks for anchor-scoped rules follow-up retrieval.

@@ -5,13 +5,17 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from datetime import date
-from pathlib import Path
+import fnmatch
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_PATH = ROOT / "INDEX.md"
+DESCRIPTIONS_PATH = Path(__file__).resolve().parent / "index_descriptions.yaml"
 NO_DESCRIPTION = "No description yet"
 
 SKIP_PARTS = {"venv", "node_modules", "logs", "__pycache__", ".git"}
@@ -163,6 +167,39 @@ def extract_description(file_path: Path) -> str:
     return desc if desc else NO_DESCRIPTION
 
 
+def load_index_descriptions(
+    yaml_path: Path = DESCRIPTIONS_PATH,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Load ``(folder_descriptions, file_descriptions)`` from index_descriptions.yaml."""
+    if not yaml_path.exists():
+        return {}, {}
+    data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+    folders = {
+        str(k): " ".join(str(v).strip().split())
+        for k, v in (data.get("folders") or {}).items()
+        if v
+    }
+    files = {
+        str(k): " ".join(str(v).strip().split())
+        for k, v in (data.get("files") or {}).items()
+        if v
+    }
+    return folders, files
+
+
+def lookup_fallback_description(rel_path: str, file_map: dict[str, str]) -> str | None:
+    """Resolve an exact path or glob pattern from index_descriptions.yaml."""
+    norm = rel_path.replace("\\", "/")
+    if norm in file_map:
+        return file_map[norm]
+    posix = PurePosixPath(norm)
+    for pattern, desc in file_map.items():
+        if any(ch in pattern for ch in ("*", "?", "[")):
+            if fnmatch.fnmatch(norm, pattern) or posix.match(pattern):
+                return desc
+    return None
+
+
 def _top_level_section(rel_path: str) -> str:
     parts = Path(rel_path).parts
     return "Root" if len(parts) == 1 else parts[0]
@@ -196,11 +233,18 @@ def build_index_markdown(
         if not matched_rule:
             normal_files.append(rel_path)
 
+    folder_descs, file_descs = load_index_descriptions(
+        repo_root / "scripts" / "index_descriptions.yaml"
+    )
     sections: dict[str, list[tuple[str, str]]] = defaultdict(list)
     no_desc_files: list[str] = []
 
     for rel_path in normal_files:
         desc = extract_description(repo_root / rel_path)
+        if desc == NO_DESCRIPTION:
+            fallback = lookup_fallback_description(rel_path, file_descs)
+            if fallback:
+                desc = fallback
         if desc == NO_DESCRIPTION:
             no_desc_files.append(rel_path)
         sections[_top_level_section(rel_path)].append((rel_path, desc))
@@ -223,6 +267,9 @@ def build_index_markdown(
     for sec in ordered_sections:
         lines.append(f"## {sec}")
         lines.append("")
+        if sec in folder_descs:
+            lines.append(folder_descs[sec])
+            lines.append("")
         for path_str, desc in sorted(sections[sec], key=lambda item: item[0]):
             lines.append(f"- `{path_str}` - {desc}")
         lines.append("")

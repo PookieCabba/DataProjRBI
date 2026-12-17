@@ -1,3 +1,4 @@
+// Angular HTTP service communicating with FastAPI chat, query, and schema endpoints.
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
