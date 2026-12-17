@@ -1,7 +1,9 @@
 """Unit tests for execution-accuracy comparison logic in eval/run_bank_eval.py."""
 
+from dataclasses import replace
 import math
 from pathlib import Path
+import sqlite3
 import sys
 
 import pandas as pd
@@ -11,11 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import chat.router as router_mod
+from config import load_config
 from eval.run_bank_eval import (
     DiskLLMCache,
+    LLMTracker,
     _has_order_by_with_limit,
     compare_dataframes,
+    evaluate_single_turn,
+    format_call_estimate,
+    patch_llm_generate,
 )
+import llm.client as llm_client_mod
+import pipeline.charts as charts_mod
+import pipeline.explainer as explainer_mod
+import pipeline.run as pipeline_run_mod
 
 
 def test_ignores_column_aliases() -> None:
@@ -171,3 +183,96 @@ def test_disk_llm_cache_key_and_roundtrip(tmp_path) -> None:
         assert cache.get(k1) == "SELECT COUNT(*) FROM customer"
     finally:
         cache.close()
+
+
+def test_format_call_estimate_40_questions() -> None:
+    dummy = [{"id": f"Q{i:03d}"} for i in range(40)]
+    assert (
+        format_call_estimate(dummy, is_conversations=False)
+        == "40 questions, about 40 to 80 LLM calls (1 per question plus retries)"
+    )
+
+
+def test_eval_mode_skips_router_explainer_and_chart_and_logs_calls(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """In SQL-only eval mode, router, explainer, and chart must never be called."""
+
+    def _forbid(name: str):
+        def _fail(*args, **kwargs):
+            pytest.fail(f"{name} must not be called in SQL-only eval mode")
+
+        return _fail
+
+    monkeypatch.setattr(explainer_mod, "explain", _forbid("pipeline.explainer.explain"))
+    monkeypatch.setattr(pipeline_run_mod, "explain", _forbid("pipeline.run.explain"))
+    monkeypatch.setattr(charts_mod, "suggest_chart", _forbid("pipeline.charts.suggest_chart"))
+    monkeypatch.setattr(pipeline_run_mod, "suggest_chart", _forbid("pipeline.run.suggest_chart"))
+    monkeypatch.setattr(charts_mod, "build_figure", _forbid("pipeline.charts.build_figure"))
+    monkeypatch.setattr(pipeline_run_mod, "build_figure", _forbid("pipeline.run.build_figure"))
+    monkeypatch.setattr(router_mod, "route_question", _forbid("chat.router.route_question"))
+
+    # Fake LLM replies: Q1 succeeds in 1 call; Q2 fails attempt 1 (bad column) and succeeds on attempt 2.
+    replies = iter(
+        [
+            "SELECT COUNT(*) AS total_customers FROM customer",
+            "SELECT COUNT(*) FROM customer WHERE NON_EXISTENT_COL = 1",
+            "SELECT COUNT(*) AS female_customers FROM customer WHERE CUST_GENDER = 'F'",
+        ]
+    )
+
+    def fake_generate(*args, **kwargs) -> str:
+        return next(replies)
+
+    monkeypatch.setattr(llm_client_mod, "generate", fake_generate)
+
+    cfg = replace(load_config(), cache_enabled=False)
+    db_path = Path(cfg.db_path)
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+
+    questions = [
+        {
+            "id": "Q001",
+            "question": "How many total customer profiles do we have on file?",
+            "category": "count",
+            "difficulty": "easy",
+            "gold_sql": "SELECT COUNT(*) AS total_customers FROM customer",
+            "answerable": True,
+            "notes": "",
+            "split": "dev",
+        },
+        {
+            "id": "Q002",
+            "question": "Give me a quick headcount of female account holders.",
+            "category": "count",
+            "difficulty": "easy",
+            "gold_sql": "SELECT COUNT(*) AS female_customers FROM customer WHERE CUST_GENDER = 'F'",
+            "answerable": True,
+            "notes": "",
+            "split": "dev",
+        },
+    ]
+
+    tracker = LLMTracker()
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        with patch_llm_generate(tracker):
+            results, failures = evaluate_single_turn(
+                questions, cfg, con, tracker, delay=0.0
+            )
+    finally:
+        con.close()
+
+    assert failures == []
+    assert len(results) == 2
+    assert results[0]["passed"] is True
+    assert results[0]["llm_calls"] == 1
+    assert results[1]["passed"] is True
+    assert results[1]["llm_calls"] == 2
+    assert tracker.live_calls == 3
+
+    out = capsys.readouterr().out
+    assert "llm_calls=1" in out
+    assert "llm_calls=2" in out

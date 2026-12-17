@@ -26,3 +26,8 @@ Ask questions in plain English, generate read-only SQL, execute against a local 
    python -c "from config import load_config; print(load_config())"
    ```
 
+5. Enable the pre-commit hook to keep `INDEX.md` up to date automatically:
+   ```bash
+   git config core.hooksPath .githooks
+   ```
+

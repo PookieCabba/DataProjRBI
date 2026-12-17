@@ -31,11 +31,11 @@ if str(ROOT) not in sys.path:
 
 import chat.orchestrator as orchestrator_mod
 import chat.router as router_mod
-from chat import sessions
 from config import Config, load_config
 import llm.client as llm_client_mod
 import pipeline.charts as charts_mod
 import pipeline.explainer as explainer_mod
+from pipeline.run import _run_sql_with_retries
 import pipeline.sql_generator as sql_gen_mod
 import rag.answerer as rag_answerer_mod
 
@@ -156,13 +156,14 @@ class DiskLLMCache:
 
 
 class LLMTracker:
-    """Tracks live LLM calls, cache hits, and enforces optional --budget."""
+    """Tracks live LLM calls, cache hits, stop reason, and enforces optional --budget."""
 
     def __init__(self, budget: int | None = None, cache: DiskLLMCache | None = None) -> None:
         self.budget = budget
         self.cache = cache
         self.live_calls = 0
         self.cache_hits = 0
+        self.stopped_reason: str | None = None
 
     @property
     def total_calls(self) -> int:
@@ -589,35 +590,21 @@ def _filter_records(
     return out
 
 
-def _estimate_llm_calls(items: list[dict[str, Any]], is_conversations: bool) -> tuple[int, int]:
-    """Return (min_expected_calls, max_expected_calls) assuming cold cache."""
+def format_call_estimate(items: list[dict[str, Any]], is_conversations: bool) -> str:
+    """Format the pre-run LLM call estimate for SQL-only evaluation."""
     if is_conversations:
-        min_calls = 0
-        max_calls = 0
-        for conv in items:
-            for turn in conv.get("turns", []):
-                ft = turn.get("followup_type")
-                if ft in {"new_query", "refine_sql"}:
-                    min_calls += 2  # SQL gen + explanation
-                    max_calls += 4  # up to 3 SQL attempts + explanation
-                elif ft == "transform_result":
-                    min_calls += 2  # transform ops + explanation
-                    max_calls += 5  # possible fallback to refine_sql
-                elif ft == "explain_result":
-                    min_calls += 1  # explanation only
-                    max_calls += 1
-        return min_calls, max_calls
-
-    min_calls = 0
-    max_calls = 0
-    for rec in items:
-        if rec.get("answerable", True):
-            min_calls += 2  # SQL gen + explanation
-            max_calls += 4  # up to 3 SQL attempts + explanation
-        else:
-            min_calls += 1  # SQL gen -> CANNOT_ANSWER
-            max_calls += 2
-    return min_calls, max_calls
+        n_turns = sum(
+            1
+            for conv in items
+            for turn in conv.get("turns", [])
+            if turn.get("followup_type") in {"new_query", "refine_sql", "transform_result"}
+        )
+        return (
+            f"{len(items)} conversations ({n_turns} SQL/transform turns), "
+            f"about {n_turns} to {2 * n_turns} LLM calls (1 per turn plus retries)"
+        )
+    n = len(items)
+    return f"{n} questions, about {n} to {2 * n} LLM calls (1 per question plus retries)"
 
 
 def evaluate_single_turn(
@@ -627,7 +614,7 @@ def evaluate_single_turn(
     tracker: LLMTracker,
     delay: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Evaluate single-turn questions with route forced to 'data'."""
+    """Evaluate single-turn questions via the SQL-only path (generate, validate, execute + retries)."""
     results: list[dict[str, Any]] = []
     failures: list[dict[str, Any]] = []
 
@@ -644,25 +631,33 @@ def evaluate_single_turn(
         if idx > 0 and delay > 0:
             time.sleep(delay)
 
-        sid = f"eval_bank_{qid}"
-        sessions.reset_session(sid)
+        calls_before = tracker.total_calls
+        live_before = tracker.live_calls
 
         try:
-            resp = orchestrator_mod._handle_data_route(
-                session_id=sid,
-                cleaned_msg=question,
-                standalone=question,
-                followup_type="new_query",
-                is_router_fallback=False,
-                cfg=cfg,
+            sys_sql_raw, _sys_df_pipe, _attempts, sys_error = _run_sql_with_retries(
+                question=question,
+                config=cfg,
             )
         except BudgetExhaustedError:
+            tracker.stopped_reason = "budget"
             print(f"[BUDGET] Stopped at {qid} after {tracker.live_calls} live LLM calls.")
             break
+        except llm_client_mod.LLMRateLimitError as exc:
+            if exc.daily_limit_reached or llm_client_mod.was_daily_limit_reached():
+                tracker.stopped_reason = "daily_limit"
+                print(
+                    f"[DAILY LIMIT] Stopped at {qid} after {tracker.live_calls} live LLM calls; "
+                    "writing partial report."
+                )
+                break
+            raise
 
-        sys_sql = resp.sql
-        coverage = resp.coverage
-        sys_error = resp.error
+        llm_calls_used = tracker.total_calls - calls_before
+        live_calls_used = tracker.live_calls - live_before
+
+        sys_sql = sys_sql_raw or None
+        coverage = "none" if (sys_error or (sys_sql and sys_sql.strip().upper() == "CANNOT_ANSWER")) else "full"
 
         passed = False
         diff_reason = ""
@@ -727,6 +722,8 @@ def evaluate_single_turn(
             "passed": passed,
             "failure_type": failure_type,
             "error": diff_reason if not passed else None,
+            "llm_calls": llm_calls_used,
+            "live_llm_calls": live_calls_used,
             "notes": notes,
         }
         results.append(row_result)
@@ -734,7 +731,10 @@ def evaluate_single_turn(
             failures.append(row_result)
 
         status_str = "PASS" if passed else f"FAIL ({failure_type})"
-        print(f"[{idx + 1}/{len(questions)}] {qid} ({category}/{difficulty}) -> {status_str}")
+        print(
+            f"[{idx + 1}/{len(questions)}] {qid} ({category}/{difficulty}) -> {status_str} "
+            f"| llm_calls={llm_calls_used} (live={live_calls_used})"
+        )
 
     return results, failures
 
@@ -746,7 +746,7 @@ def evaluate_conversations(
     tracker: LLMTracker,
     delay: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Evaluate 3-turn conversations with route forced to 'data'."""
+    """Evaluate 3-turn conversations via the SQL-only path (skipping router, explainer, charts)."""
     results: list[dict[str, Any]] = []
     failures: list[dict[str, Any]] = []
     budget_hit = False
@@ -757,10 +757,11 @@ def evaluate_conversations(
         cid = str(conv["id"])
         split = str(conv.get("split", ""))
         pattern = str(conv.get("pattern", ""))
-        sid = f"eval_conv_{cid}"
-        sessions.reset_session(sid)
 
         gold_last_df: pd.DataFrame | None = None
+        sys_last_question = ""
+        sys_last_sql = ""
+        sys_last_df: pd.DataFrame | None = None
 
         for turn in conv.get("turns", []):
             if (c_idx > 0 or turn["turn"] > 1) and delay > 0:
@@ -774,73 +775,132 @@ def evaluate_conversations(
             gold_op = turn.get("gold_result_op")
             notes = str(turn.get("notes") or "")
 
-            try:
-                resp = orchestrator_mod._handle_data_route(
-                    session_id=sid,
-                    cleaned_msg=question,
-                    standalone=question,
-                    followup_type=ftype,
-                    is_router_fallback=False,
-                    cfg=cfg,
-                )
-            except BudgetExhaustedError:
-                print(f"[BUDGET] Stopped at {tid} after {tracker.live_calls} live LLM calls.")
-                budget_hit = True
-                break
+            calls_before = tracker.total_calls
+            live_before = tracker.live_calls
 
             passed = False
             diff_reason = ""
             failure_type: str | None = None
-            sys_sql = resp.sql
-            sys_error = resp.error
+            sys_sql: str | None = None
+            sys_error: str | None = None
+            coverage = "full"
 
-            if ftype in {"new_query", "refine_sql"}:
-                gold_df = _exec_readonly_sql(con, str(gold_sql))
-                gold_last_df = gold_df
-                if not sys_sql or sys_error:
-                    passed = False
-                    diff_reason = sys_error or "No SQL returned"
-                else:
-                    try:
-                        sys_df = _exec_readonly_sql(con, sys_sql)
-                        passed, diff_reason = compare_dataframes(
-                            gold_df,
-                            sys_df,
-                            order_sensitive=_has_order_by_with_limit(gold_sql),
-                        )
-                    except Exception as exc:
-                        passed = False
-                        sys_error = f"System SQL execution error: {exc}"
-                        diff_reason = sys_error
-
-            elif ftype == "transform_result":
-                if gold_last_df is None:
-                    passed = False
-                    diff_reason = "No prior gold DataFrame for transform_result"
-                else:
-                    gold_df, _ = orchestrator_mod._apply_transform_ops(
-                        gold_last_df, gold_op, standalone=question
-                    )
+            try:
+                if ftype in {"new_query", "refine_sql"}:
+                    gold_df = _exec_readonly_sql(con, str(gold_sql))
                     gold_last_df = gold_df
-                    if sys_error or resp.coverage != "full":
-                        passed = False
-                        diff_reason = sys_error or f"Unexpected coverage={resp.coverage!r}"
-                    else:
-                        sys_df = pd.DataFrame(resp.rows, columns=resp.columns)
-                        order_sensitive = any(
-                            op.get("op") in {"sort", "limit"} for op in (gold_op or [])
-                        )
-                        passed, diff_reason = compare_dataframes(
-                            gold_df, sys_df, order_sensitive=order_sensitive
-                        )
 
-            elif ftype == "explain_result":
-                if resp.coverage == "full" and not sys_error and bool((resp.answer or "").strip()):
-                    passed = True
-                    diff_reason = "ok"
-                else:
-                    passed = False
-                    diff_reason = sys_error or f"Empty answer or coverage={resp.coverage!r}"
+                    if ftype == "refine_sql" and sys_last_sql:
+                        prompt_q = (
+                            f"Previous question: {sys_last_question}\n"
+                            f"Previous SQL:\n{sys_last_sql}\n"
+                            f"Follow-up request: {question}\n"
+                            "Instruction: modify the previous SQL to satisfy the new request; keep everything else."
+                        )
+                    else:
+                        prompt_q = question
+
+                    sys_sql_raw, pipe_df, _attempts, sys_error = _run_sql_with_retries(
+                        question=prompt_q,
+                        config=cfg,
+                    )
+                    sys_sql = sys_sql_raw or None
+                    coverage = "none" if (sys_error or (sys_sql and sys_sql.strip().upper() == "CANNOT_ANSWER")) else "full"
+
+                    if not sys_sql or sys_error:
+                        passed = False
+                        diff_reason = sys_error or "No SQL returned"
+                    else:
+                        try:
+                            sys_df = _exec_readonly_sql(con, sys_sql)
+                            sys_last_question = question
+                            sys_last_sql = sys_sql
+                            sys_last_df = sys_df
+                            passed, diff_reason = compare_dataframes(
+                                gold_df,
+                                sys_df,
+                                order_sensitive=_has_order_by_with_limit(gold_sql),
+                            )
+                        except Exception as exc:
+                            passed = False
+                            sys_error = f"System SQL execution error: {exc}"
+                            diff_reason = sys_error
+
+                elif ftype == "transform_result":
+                    if gold_last_df is None or sys_last_df is None:
+                        passed = False
+                        diff_reason = "No prior DataFrame available for transform_result"
+                        coverage = "none"
+                    else:
+                        gold_df, _ = orchestrator_mod._apply_transform_ops(
+                            gold_last_df, gold_op, standalone=question
+                        )
+                        gold_last_df = gold_df
+                        dtypes = {str(c): str(dt) for c, dt in sys_last_df.dtypes.items()}
+                        user_prompt = (
+                            f"Columns and dtypes: {dtypes}\n"
+                            f"Row count: {len(sys_last_df)}\n"
+                            f"Follow-up request: {question}\nJSON:"
+                        )
+                        raw_ops = llm_client_mod.generate(
+                            system_prompt=orchestrator_mod._TRANSFORM_SYSTEM_PROMPT,
+                            user_prompt=user_prompt,
+                            temperature=0.0,
+                            config=cfg,
+                        )
+                        ops = orchestrator_mod._parse_transform_ops(raw_ops)
+                        if not ops:
+                            passed = False
+                            sys_error = "No valid transform operations returned."
+                            diff_reason = sys_error
+                            coverage = "none"
+                        else:
+                            try:
+                                transformed_df, _ = orchestrator_mod._apply_transform_ops(
+                                    sys_last_df, ops, standalone=question
+                                )
+                                sys_last_df = transformed_df
+                                sys_sql = sys_last_sql or None
+                                order_sensitive = any(
+                                    op.get("op") in {"sort", "limit"} for op in (gold_op or [])
+                                )
+                                passed, diff_reason = compare_dataframes(
+                                    gold_df, transformed_df, order_sensitive=order_sensitive
+                                )
+                            except Exception as exc:
+                                passed = False
+                                sys_error = f"Transform op failed: {exc}"
+                                diff_reason = sys_error
+                                coverage = "none"
+
+                elif ftype == "explain_result":
+                    # SQL-only eval skips explainer LLM calls; pass if prior DataFrame is non-empty.
+                    if sys_last_df is not None and not sys_last_df.empty:
+                        passed = True
+                        diff_reason = "ok (explainer skipped in SQL-only eval)"
+                        sys_sql = sys_last_sql or None
+                    else:
+                        passed = False
+                        diff_reason = "No prior non-empty DataFrame for explain_result"
+                        coverage = "none"
+            except BudgetExhaustedError:
+                tracker.stopped_reason = "budget"
+                print(f"[BUDGET] Stopped at {tid} after {tracker.live_calls} live LLM calls.")
+                budget_hit = True
+                break
+            except llm_client_mod.LLMRateLimitError as exc:
+                if exc.daily_limit_reached or llm_client_mod.was_daily_limit_reached():
+                    tracker.stopped_reason = "daily_limit"
+                    print(
+                        f"[DAILY LIMIT] Stopped at {tid} after {tracker.live_calls} live LLM calls; "
+                        "writing partial report."
+                    )
+                    budget_hit = True
+                    break
+                raise
+
+            llm_calls_used = tracker.total_calls - calls_before
+            live_calls_used = tracker.live_calls - live_before
 
             if not passed:
                 failure_type = classify_failure(
@@ -848,7 +908,7 @@ def evaluate_conversations(
                     category=ftype,
                     gold_sql=gold_sql,
                     system_sql=sys_sql,
-                    coverage=resp.coverage,
+                    coverage=coverage,
                     error=sys_error,
                     diff_reason=diff_reason,
                 )
@@ -862,10 +922,12 @@ def evaluate_conversations(
                 "question": question,
                 "gold_sql": gold_sql,
                 "system_sql": sys_sql,
-                "coverage": resp.coverage,
+                "coverage": coverage,
                 "passed": passed,
                 "failure_type": failure_type,
                 "error": diff_reason if not passed else None,
+                "llm_calls": llm_calls_used,
+                "live_llm_calls": live_calls_used,
                 "notes": notes,
             }
             results.append(turn_result)
@@ -873,7 +935,10 @@ def evaluate_conversations(
                 failures.append(turn_result)
 
             status_str = "PASS" if passed else f"FAIL ({failure_type})"
-            print(f"[{c_idx + 1}/{len(conversations)}] {tid} ({ftype}) -> {status_str}")
+            print(
+                f"[{c_idx + 1}/{len(conversations)}] {tid} ({ftype}) -> {status_str} "
+                f"| llm_calls={llm_calls_used} (live={live_calls_used})"
+            )
 
     return results, failures
 
@@ -902,10 +967,16 @@ def write_report(
     ans_passed = sum(1 for r in ans_rows if r["passed"])
     unans_passed = sum(1 for r in unans_rows if r["passed"])
 
+    status_label = (
+        f"partial (stopped: `{tracker.stopped_reason}`)"
+        if tracker.stopped_reason
+        else "complete"
+    )
     lines: list[str] = [
         "# Bank Evaluation Report",
         "",
         f"- **Generated (UTC):** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
+        f"- **Run Status:** {status_label}",
         f"- **Mode:** {'conversations' if args.conversations else 'single-turn'}",
         f"- **Provider / Model:** `{cfg.llm_provider}` / `{cfg.llm_model}`",
         f"- **Filters:** split=`{args.split or 'all'}`, category=`{args.category or 'all'}`, "
@@ -1064,15 +1135,14 @@ def main(argv: list[str] | None = None) -> int:
         is_conversations=args.conversations,
     )
 
-    min_calls, max_calls = _estimate_llm_calls(items, is_conversations=args.conversations)
-    budget_note = f" (capped by --budget {args.budget})" if args.budget is not None else ""
+    estimate_str = format_call_estimate(items, is_conversations=args.conversations)
+    budget_note = f" | budget={args.budget}" if args.budget is not None else ""
     cache_note = "enabled" if args.llm_cache else "disabled"
-    item_label = "conversations" if args.conversations else "questions"
 
+    print(estimate_str)
     print(
-        f"Planned evaluation: {len(items)} {item_label} | "
-        f"estimated LLM calls: {min_calls}–{max_calls}{budget_note} | "
-        f"llm-cache: {cache_note} | provider={eval_cfg.llm_provider} model={eval_cfg.llm_model}"
+        f"Config: provider={eval_cfg.llm_provider} model={eval_cfg.llm_model} "
+        f"| llm-cache={cache_note}{budget_note}"
     )
 
     if not items:

@@ -73,6 +73,7 @@ nl2sql/
 - Every LLM call goes through `llm/client.py`.
 - Do not change Phase 1 modules or `rag/` except where the step says so.
 - Add `pytest` tests for new logic.
+- Every new file starts with a one-line description.
 
 ### Architecture
 - `chat/router.py` -> `chat/orchestrator.py` dispatches to `rag.answerer` (rules), the data pipeline (data), or hybrid (both, step 2D).

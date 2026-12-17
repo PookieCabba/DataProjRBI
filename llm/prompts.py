@@ -1,5 +1,30 @@
 """Prompt templates for SQL generation and result explanation."""
 
+import hashlib
+from pathlib import Path
+
+DEFAULT_GLOSSARY_PATH = Path(__file__).resolve().parent / "glossary.md"
+
+
+def load_glossary(glossary_path: Path = DEFAULT_GLOSSARY_PATH) -> str:
+    """Return the contents of ``llm/glossary.md`` (stripped), or empty string if missing."""
+    if not glossary_path.exists():
+        return ""
+    return glossary_path.read_text(encoding="utf-8").strip()
+
+
+def get_glossary_hash(
+    glossary_enabled: bool = True,
+    glossary_path: Path = DEFAULT_GLOSSARY_PATH,
+) -> str:
+    """Return a short SHA-256 hash of the active glossary, or ``'disabled'`` when off."""
+    if not glossary_enabled:
+        return "disabled"
+    text = load_glossary(glossary_path)
+    if not text:
+        return "empty"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
 SQL_GENERATOR_SYSTEM_PROMPT = """You are an expert SQLite analyst.
 Your task is to convert a plain-English question into a single valid SQLite SELECT statement.
 
@@ -64,12 +89,13 @@ def build_sql_generator_user_prompt(
     schema_text: str,
     failed_sql: str | None = None,
     error_message: str | None = None,
+    glossary_text: str | None = None,
 ) -> str:
-    """Format the schema and user question (and optional retry feedback) for the LLM."""
-    parts = [
-        f"Database Schema:\n{schema_text}",
-        f"Question: {question.strip()}",
-    ]
+    """Format the schema, optional glossary, and user question (plus retry feedback)."""
+    parts = [f"Database Schema:\n{schema_text}"]
+    if glossary_text and glossary_text.strip():
+        parts.append(f"Business Glossary:\n{glossary_text.strip()}")
+    parts.append(f"Question: {question.strip()}")
     if failed_sql and error_message:
         parts.append(
             "Previous attempt failed.\n"

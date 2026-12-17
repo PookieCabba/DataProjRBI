@@ -6,7 +6,11 @@ import sqlparse
 
 from config import Config
 from llm.client import generate
-from llm.prompts import SQL_GENERATOR_SYSTEM_PROMPT, build_sql_generator_user_prompt
+from llm.prompts import (
+    SQL_GENERATOR_SYSTEM_PROMPT,
+    build_sql_generator_user_prompt,
+    load_glossary,
+)
 
 _FENCE_RE = re.compile(r"^```(?:sql|sqlite)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 
@@ -35,11 +39,14 @@ def generate_sql(
     error_message: str | None = None,
 ) -> str:
     """Generate a single SQLite SELECT query (or ``CANNOT_ANSWER``) from schema and question."""
+    glossary_enabled = config.glossary_enabled if config is not None else True
+    glossary_text = load_glossary() if glossary_enabled else None
     user_prompt = build_sql_generator_user_prompt(
         question=question,
         schema_text=schema_text,
         failed_sql=failed_sql,
         error_message=error_message,
+        glossary_text=glossary_text,
     )
     raw = generate(
         system_prompt=SQL_GENERATOR_SYSTEM_PROMPT,

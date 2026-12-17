@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Pre-commit hook: regenerate INDEX.md and stage it for commit.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -x "$ROOT/venv/bin/python" ]; then
+  PY="$ROOT/venv/bin/python"
+else
+  PY="python3"
+fi
+
+"$PY" "$ROOT/scripts/build_index.py"
+git add "$ROOT/INDEX.md"
+

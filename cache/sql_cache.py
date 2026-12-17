@@ -7,7 +7,7 @@ from typing import Any
 from cache.backends import get_cache_backend
 from cache.result_cache import normalize_sql
 from config import Config
-from llm.prompts import SQL_GENERATOR_SYSTEM_PROMPT
+from llm.prompts import SQL_GENERATOR_SYSTEM_PROMPT, get_glossary_hash
 
 PROMPT_VERSION = hashlib.sha256(SQL_GENERATOR_SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:16]
 
@@ -25,10 +25,12 @@ def make_sql_key(
     question: str,
     schema_text: str,
     prompt_version: str = PROMPT_VERSION,
+    glossary_hash: str | None = None,
 ) -> str:
-    """Compute ``sha256(normalized_question + schema_hash + prompt_version)``."""
+    """Compute ``sha256(normalized_question + schema_hash + prompt_version + glossary_hash)``."""
     schema_hash = hashlib.sha256(schema_text.encode("utf-8")).hexdigest()
-    payload = f"{normalize_question(question)}|{schema_hash}|{prompt_version}"
+    g_hash = glossary_hash if glossary_hash is not None else get_glossary_hash(True)
+    payload = f"{normalize_question(question)}|{schema_hash}|{prompt_version}|{g_hash}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -76,7 +78,13 @@ def get_cached_sql(
     config: Config | None = None,
 ) -> str | None:
     """Return cached validated SQL for an exact normalized question match, else None."""
-    key = make_sql_key(question, schema_text, prompt_version=prompt_version)
+    glossary_enabled = config.glossary_enabled if config is not None else True
+    key = make_sql_key(
+        question,
+        schema_text,
+        prompt_version=prompt_version,
+        glossary_hash=get_glossary_hash(glossary_enabled),
+    )
     raw = _backend_get(SQL_MAP, key, ttl_seconds=ttl_seconds, max_entries=max_entries, config=config)
     if raw is None:
         return None
@@ -101,7 +109,13 @@ def set_cached_sql(
     cleaned = sql.strip()
     if not cleaned or cleaned.upper() == "CANNOT_ANSWER":
         return
-    key = make_sql_key(question, schema_text, prompt_version=prompt_version)
+    glossary_enabled = config.glossary_enabled if config is not None else True
+    key = make_sql_key(
+        question,
+        schema_text,
+        prompt_version=prompt_version,
+        glossary_hash=get_glossary_hash(glossary_enabled),
+    )
     _backend_set(
         SQL_MAP,
         key,
