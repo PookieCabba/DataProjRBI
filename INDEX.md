@@ -58,7 +58,6 @@
 - `eval/*_report*.md` - Generated evaluation Markdown reports (4 files)
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - No description yet
-- `eval/bank/llm_cache.sqlite` - No description yet
 - `eval/bank/questions.jsonl` - No description yet
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
 - `eval/rag_questions.json` - No description yet
