@@ -193,3 +193,42 @@ def test_route_question_system_prompt_contains_routing_rules(
     assert "plain count, list, or breakdown of our customers or database" in captured["system"]
     assert "For compound questions" in captured["system"]
 
+
+def test_router_prompt_compact_schema_and_under_600_instruction_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Router uses table+columns-only schema, <=8 examples, and <600 instruction tokens."""
+    from chat.context import estimate_tokens
+    from chat.router import _ROUTER_SYSTEM_PROMPT_TEMPLATE
+
+    captured: dict[str, str] = {}
+
+    def fake_generate(
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.0,
+        config: Config | None = None,
+    ) -> str:
+        captured["system"] = system_prompt
+        return json.dumps(
+            {
+                "route": "data",
+                "standalone_question": "Count customers",
+                "sub_questions": [],
+                "reason": "ok",
+            }
+        )
+
+    monkeypatch.setattr("chat.router.generate", fake_generate)
+    route_question("Count customers", config=_test_config())
+
+    sys_prompt = captured["system"]
+    assert "Table: customer (UCIC," in sys_prompt
+    assert "Allowed values:" not in sys_prompt
+    assert "Samples:" not in sys_prompt
+
+    inst_only = _ROUTER_SYSTEM_PROMPT_TEMPLATE.split("Examples:")[0].replace(
+        "{schema_no_samples}", ""
+    )
+    assert estimate_tokens(inst_only) < 600
+

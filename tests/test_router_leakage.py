@@ -31,7 +31,7 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 def test_no_few_shot_leakage_into_router_eval() -> None:
     """No few-shot example message has Jaccard >= 0.5 with any eval message or history turn."""
     few_shot_msgs = _MSG_RE.findall(_ROUTER_SYSTEM_PROMPT_TEMPLATE)
-    assert len(few_shot_msgs) >= 16
+    assert 1 <= len(few_shot_msgs) <= 8
 
     eval_data = json.loads(Path("eval/router_questions.json").read_text(encoding="utf-8"))
     eval_texts: list[str] = []

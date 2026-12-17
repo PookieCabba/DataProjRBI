@@ -38,6 +38,7 @@ class Config:
     hazelcast_members: tuple[str, ...] = ("127.0.0.1:5701",)
     hazelcast_map_prefix: str = "nl2sql"
     llm_reasoning_effort: str | None = None
+    answer_chunk_token_budget: int = 1800
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -95,6 +96,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
         )
     llm_reasoning_effort = llm_reasoning_effort_raw or None
     rag_answer_max_tokens_raw = os.getenv("RAG_ANSWER_MAX_TOKENS", "3000").strip() or "3000"
+    answer_chunk_token_budget_raw = os.getenv("ANSWER_CHUNK_TOKEN_BUDGET", "1800").strip() or "1800"
     cache_enabled_raw = os.getenv("CACHE_ENABLED", "true").strip().lower()
     cache_max_entries_raw = os.getenv("CACHE_MAX_ENTRIES", "100").strip() or "100"
     cache_ttl_seconds_raw = os.getenv("CACHE_TTL_SECONDS", "1800").strip() or "1800"
@@ -155,5 +157,8 @@ def load_config(env_path: str | Path | None = None) -> Config:
         hazelcast_members=hazelcast_members,
         hazelcast_map_prefix=hazelcast_map_prefix,
         llm_reasoning_effort=llm_reasoning_effort,
+        answer_chunk_token_budget=_parse_positive_int(
+            "ANSWER_CHUNK_TOKEN_BUDGET", answer_chunk_token_budget_raw
+        ),
     )
 

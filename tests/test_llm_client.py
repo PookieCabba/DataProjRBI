@@ -235,3 +235,29 @@ def test_groq_401_and_404_raise_non_retryable_config_error(
         llm_client.generate("sys", "usr", config=_groq_config(), log_path=tmp_path / "calls.jsonl")
     assert calls["n"] == 1
 
+
+def test_groq_429_over_60s_raises_daily_limit_immediately_without_sleeping(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A 429 asking to wait >60s raises immediately with daily_limit_reached=True and does not sleep."""
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    sleeps: list[float] = []
+    monkeypatch.setattr(llm_client.time, "sleep", lambda s: sleeps.append(s))
+
+    monkeypatch.setattr(
+        llm_client.httpx,
+        "post",
+        lambda *args, **kwargs: _FakeHttpResponse(
+            429,
+            text='{"error": {"message": "Rate limit reached. Please try again in 2m30s."}}',
+        ),
+    )
+
+    with pytest.raises(llm_client.LLMRateLimitError) as exc_info:
+        llm_client.generate("sys", "usr", config=_groq_config(), log_path=tmp_path / "calls.jsonl")
+
+    assert sleeps == []
+    assert exc_info.value.daily_limit_reached is True
+    assert exc_info.value.exhausted_retries is True
+    assert llm_client.was_daily_limit_reached() is True
+

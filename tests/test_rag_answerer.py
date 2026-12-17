@@ -476,6 +476,59 @@ def test_part_without_valid_citation_becomes_uncovered(
     assert "Penalty amount" in res["answer"]
 
 
+def test_answer_chunk_token_budget_keeps_top_chunk_and_caps_chunks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Chunks are added in score order within answer_chunk_token_budget, always keeping top chunk."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    # Each chunk is ~250 tokens (1000 chars); budget 300 keeps top chunk + drops 2nd & 3rd.
+    retrieved = [
+        {"para_path": "42(1)", "pages": "42", "text": "A" * 980, "dense_score": 0.90, "refs": []},
+        {"para_path": "42(2)", "pages": "42", "text": "B" * 980, "dense_score": 0.85, "refs": []},
+        {"para_path": "42(3)", "pages": "42", "text": "C" * 980, "dense_score": 0.80, "refs": []},
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+
+    captured_prompt: dict[str, str] = {}
+
+    def fake_generate(system_prompt: str, user_prompt: str, **kwargs: object) -> str:
+        captured_prompt["user"] = user_prompt
+        return json.dumps(
+            {
+                "parts": [
+                    {
+                        "question_part": "High-risk interval",
+                        "covered": True,
+                        "answer": "Every 2 years [Para 42(1), p. 42].",
+                    }
+                ],
+                "answer": "Every 2 years [Para 42(1), p. 42].",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        )
+
+    monkeypatch.setattr("rag.answerer.generate", fake_generate)
+
+    cfg = Config(
+        gemini_api_key="test-key",
+        llm_provider="gemini",
+        llm_model="test-model",
+        db_path=Path("data/nl2sql.db"),
+        max_rows=500,
+        query_timeout_seconds=10,
+        rag_min_score=0.55,
+        answer_chunk_token_budget=300,
+    )
+    res = answer("High-risk interval?", config=cfg, chunks_path=chunks_file)
+    assert [c["para_path"] for c in res["chunks_used"]] == ["42(1)"]
+    assert "[Para 42(1), p. 42]" in captured_prompt["user"]
+    assert "[Para 42(2), p. 42]" not in captured_prompt["user"]
+    assert res["citations"] == [{"para_path": "42(1)", "pages": "42"}]
+
+
 def test_system_prompt_forbids_ungrounded_abbreviation_expansion() -> None:
     """System prompt instructs not to expand abbreviations unless given in the excerpt."""
     from rag.answerer import ANSWERER_SYSTEM_PROMPT
@@ -635,4 +688,57 @@ def test_part_without_valid_citation_becomes_uncovered(
     assert res["parts"][0]["covered"] is True
     assert res["parts"][1]["covered"] is False
     assert "Penalty amount" in res["answer"]
+
+
+def test_answer_chunk_token_budget_keeps_top_chunk_and_caps_chunks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Chunks are added in score order within answer_chunk_token_budget, always keeping top chunk."""
+    chunks_file = tmp_path / "chunks.jsonl"
+    chunks_file.write_text("", encoding="utf-8")
+
+    # Each chunk is ~250 tokens (1000 chars); budget 300 keeps top chunk + drops 2nd & 3rd.
+    retrieved = [
+        {"para_path": "42(1)", "pages": "42", "text": "A" * 980, "dense_score": 0.90, "refs": []},
+        {"para_path": "42(2)", "pages": "42", "text": "B" * 980, "dense_score": 0.85, "refs": []},
+        {"para_path": "42(3)", "pages": "42", "text": "C" * 980, "dense_score": 0.80, "refs": []},
+    ]
+    monkeypatch.setattr("rag.answerer.search", lambda q, k=5, config=None: retrieved)
+
+    captured_prompt: dict[str, str] = {}
+
+    def fake_generate(system_prompt: str, user_prompt: str, **kwargs: object) -> str:
+        captured_prompt["user"] = user_prompt
+        return json.dumps(
+            {
+                "parts": [
+                    {
+                        "question_part": "High-risk interval",
+                        "covered": True,
+                        "answer": "Every 2 years [Para 42(1), p. 42].",
+                    }
+                ],
+                "answer": "Every 2 years [Para 42(1), p. 42].",
+                "cited_paras": ["42(1)"],
+                "coverage": "full",
+            }
+        )
+
+    monkeypatch.setattr("rag.answerer.generate", fake_generate)
+
+    cfg = Config(
+        gemini_api_key="test-key",
+        llm_provider="gemini",
+        llm_model="test-model",
+        db_path=Path("data/nl2sql.db"),
+        max_rows=500,
+        query_timeout_seconds=10,
+        rag_min_score=0.55,
+        answer_chunk_token_budget=300,
+    )
+    res = answer("High-risk interval?", config=cfg, chunks_path=chunks_file)
+    assert [c["para_path"] for c in res["chunks_used"]] == ["42(1)"]
+    assert "[Para 42(1), p. 42]" in captured_prompt["user"]
+    assert "[Para 42(2), p. 42]" not in captured_prompt["user"]
+    assert res["citations"] == [{"para_path": "42(1)", "pages": "42"}]
 

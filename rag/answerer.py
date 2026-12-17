@@ -9,6 +9,7 @@ import re
 import time
 from typing import Any
 
+from chat.context import estimate_tokens
 from config import Config, load_config
 from llm.client import LLMConfigError, generate
 from rag.retriever import search, search_multi, search_with_anchors
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CHUNKS_PATH = Path("data/circular/chunks.jsonl")
 MAX_EXTRA_REF_CHUNKS = 2
+ANSWER_CHUNK_TOKEN_BUDGET = int(os.getenv("ANSWER_CHUNK_TOKEN_BUDGET", "1800"))
 RAG_RELATED_MIN_SCORE = float(os.getenv("RAG_RELATED_MIN_SCORE", "0.60"))
 MAX_RELATED_SECTIONS = 3
 MAX_RELATED_EXCERPT_CHARS = 250
@@ -381,6 +383,28 @@ def _format_no_coverage_answer(
     return "\n".join(lines)
 
 
+def _select_chunks_within_budget(
+    chunks: list[dict[str, Any]],
+    token_budget: int,
+) -> list[dict[str, Any]]:
+    """Select chunks in order up to ``token_budget``, always keeping the top chunk."""
+    if not chunks:
+        return []
+    selected: list[dict[str, Any]] = [chunks[0]]
+    first = chunks[0]
+    used_tokens = estimate_tokens(f"[Para {first['para_path']}, p. {first['pages']}]\n{first['text']}")
+
+    for chunk in chunks[1:]:
+        chunk_tokens = estimate_tokens(
+            f"[Para {chunk['para_path']}, p. {chunk['pages']}]\n{chunk['text']}"
+        )
+        if used_tokens + chunk_tokens > token_budget:
+            break
+        selected.append(chunk)
+        used_tokens += chunk_tokens
+    return selected
+
+
 def _build_user_prompt(question: str, chunks: list[dict[str, Any]]) -> str:
     """Format retrieved excerpts and the question for the answerer LLM."""
     excerpts = [
@@ -634,7 +658,9 @@ def answer(
         if concept_term
         else []
     )
-    chunks_used = retrieved + extra_chunks + concept_chunks
+    candidate_chunks = retrieved + extra_chunks + concept_chunks
+    chunk_budget = getattr(cfg, "answer_chunk_token_budget", ANSWER_CHUNK_TOKEN_BUDGET)
+    chunks_used = _select_chunks_within_budget(candidate_chunks, token_budget=chunk_budget)
 
     user_prompt = _build_user_prompt(question=question, chunks=chunks_used)
     try:

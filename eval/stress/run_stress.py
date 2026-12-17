@@ -434,7 +434,7 @@ def _mock_generate(
     log_path: Path = llm_client.DEFAULT_LOG_PATH,
     max_output_tokens: int | None = None,
 ) -> str:
-    if "intent router" in system_prompt:
+    if "intent router" in system_prompt.lower():
         reply = _mock_router_response(user_prompt)
     elif "Know Your Customer Directions" in system_prompt:
         reply = _mock_rag_response(user_prompt)
@@ -460,7 +460,7 @@ def _mock_generate(
 
 def _classify_call_type(system_prompt: str) -> str:
     """Identify LLM call type: 'router', 'sql', 'answer', 'explain', or 'other'."""
-    if "intent router" in system_prompt:
+    if "intent router" in system_prompt.lower():
         return "router"
     if "Know Your Customer Directions" in system_prompt:
         return "answer"
@@ -723,6 +723,9 @@ def _run_turn(
         router_failed = bool(
             getattr(_THREAD_STATE, "router_failed", False) or resp.reason == "router_fallback"
         )
+        daily_hit = llm_client.was_daily_limit_reached()
+        error_text = "daily limit reached" if daily_hit else (resp.error or "")
+        reason_text = "daily_limit_reached" if daily_hit else resp.reason
         return TurnRecord(
             session=session_id,
             turn=turn_idx,
@@ -734,8 +737,8 @@ def _run_turn(
             retrieved_chunk_count=getattr(_THREAD_STATE, "retrieved_chunks", 0),
             latency_ms=latency_ms,
             cache_hit=cache_hit,
-            error=resp.error or "",
-            reason=resp.reason,
+            error=error_text,
+            reason=reason_text,
             standalone_question=resp.standalone_question,
             message=script_turn.message,
             earlier_topic_keywords=script_turn.earlier_topic_keywords,
@@ -746,7 +749,9 @@ def _run_turn(
         )
     except Exception as exc:
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        reason = rag_answerer.classify_llm_error(exc)
+        daily_hit = bool(getattr(exc, "daily_limit_reached", False)) or llm_client.was_daily_limit_reached()
+        reason = "daily_limit_reached" if daily_hit else rag_answerer.classify_llm_error(exc)
+        error_text = "daily limit reached" if daily_hit else str(exc)
         return TurnRecord(
             session=session_id,
             turn=turn_idx,
@@ -758,7 +763,7 @@ def _run_turn(
             retrieved_chunk_count=getattr(_THREAD_STATE, "retrieved_chunks", 0),
             latency_ms=latency_ms,
             cache_hit=False,
-            error=str(exc),
+            error=error_text,
             reason=reason,
             standalone_question="",
             message=script_turn.message,
@@ -991,7 +996,7 @@ def run_stress(
                 rec = _run_turn("stress_long_1", idx, st, cfg)
                 records.append(rec)
                 executed_a += 1
-                if rec.reason == "config_error":
+                if rec.reason in {"config_error", "daily_limit_reached"}:
                     abort_on_config_error.set()
                     break
             if remaining is not None:
@@ -1022,7 +1027,7 @@ def run_stress(
                         break
                     rec = _run_turn(sid, idx, st, cfg)
                     out.append(rec)
-                    if rec.reason == "config_error":
+                    if rec.reason in {"config_error", "daily_limit_reached"}:
                         abort_on_config_error.set()
                         break
                 return out
@@ -1041,7 +1046,7 @@ def run_stress(
             long_msg = build_scenario_c_message(3000)
             rec = _run_turn("stress_oversized", 1, ScriptTurn(long_msg), cfg)
             records.append(rec)
-            if rec.reason == "config_error":
+            if rec.reason in {"config_error", "daily_limit_reached"}:
                 abort_on_config_error.set()
     finally:
         restore()
@@ -1150,6 +1155,7 @@ def summarize_records(
         "total_llm_calls": len(all_calls),
         "avg_tokens_by_call_type": by_call_type,
         "avg_tokens_by_prompt_part": avg_by_prompt_part,
+        "daily_limit_reached": any(r.reason == "daily_limit_reached" for r in records),
     }
 
 
@@ -1179,6 +1185,8 @@ def print_summary(
         f"(at {summary['tpm_limit']} TPM limit)"
     )
     print(f"Error count          : {summary['error_count']}")
+    if summary.get("daily_limit_reached"):
+        print("Status               : daily limit reached")
     for err in summary["errors"][:5]:
         print(f"  - {err.session} turn {err.turn}: {err.error}")
     if summary["late_statuses"]:

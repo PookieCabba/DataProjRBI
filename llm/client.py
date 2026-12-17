@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_LOG_PATH = Path("logs/llm_calls.jsonl")
 MAX_ATTEMPTS = 3
 MAX_429_RETRIES = 3
+MAX_429_WAIT_SECONDS = 60.0
 BACKOFF_SECONDS = 1.0
 
 _drop_optional_gemini_settings = False
@@ -53,11 +54,13 @@ class LLMRateLimitError(RuntimeError):
         message: str,
         retry_after: float | None = None,
         exhausted_retries: bool = False,
+        daily_limit_reached: bool = False,
     ) -> None:
         super().__init__(message)
         self.code = 429
         self.retry_after = retry_after
         self.exhausted_retries = exhausted_retries
+        self.daily_limit_reached = daily_limit_reached
 
 
 def record_usage(prompt_tokens: int, completion_tokens: int, total_tokens: int | None = None) -> None:
@@ -77,8 +80,14 @@ def get_last_usage() -> dict[str, int] | None:
 
 
 def clear_last_usage() -> None:
-    """Reset the recorded token usage on the current thread."""
+    """Reset the recorded token usage and daily-limit flag on the current thread."""
     _usage_local.last_usage = None
+    _usage_local.daily_limit_reached = False
+
+
+def was_daily_limit_reached() -> bool:
+    """Return True if the current thread hit a 429 requesting >60s wait."""
+    return bool(getattr(_usage_local, "daily_limit_reached", False))
 
 
 def get_observed_tpm_limit() -> int | None:
@@ -377,6 +386,16 @@ def generate(
             return reply
         except LLMRateLimitError as exc:
             last_exc = exc
+            if exc.retry_after is not None and exc.retry_after > MAX_429_WAIT_SECONDS:
+                exc.daily_limit_reached = True
+                exc.exhausted_retries = True
+                _usage_local.daily_limit_reached = True
+                logger.error(
+                    "Rate limited (429) with %.2fs wait (> %.0fs); daily limit reached.",
+                    exc.retry_after,
+                    MAX_429_WAIT_SECONDS,
+                )
+                raise
             if attempt_idx >= MAX_429_RETRIES:
                 exc.exhausted_retries = True
                 raise
