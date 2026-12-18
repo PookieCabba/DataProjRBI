@@ -23,6 +23,8 @@ from eval.run_bank_eval import (
     LLMTracker,
     _has_order_by_with_limit,
     compare_dataframes,
+    compare_sql_results,
+    compare_with_limit_ties,
     compute_numeric_tolerance,
     evaluate_single_turn,
     format_call_estimate,
@@ -546,3 +548,92 @@ def test_safety_correct_values_with_different_rounding_passes() -> None:
         gold_df, sys_df, order_sensitive=False, tol=tol, answer_columns=["avg_age"]
     )
     assert ok, reason
+
+
+def test_limit_tie_accepts_valid_tied_choice_and_rejects_wrong_row() -> None:
+    """(1) Ties at ORDER BY LIMIT boundary: valid tie choice -> PASS; wrong row -> FAIL."""
+    # In-memory SQLite table with a 3-way tie at score=10 at the LIMIT 3 boundary.
+    con = sqlite3.connect(":memory:")
+    try:
+        con.execute("CREATE TABLE items (name TEXT, score INT)")
+        con.executemany(
+            "INSERT INTO items VALUES (?, ?)",
+            [
+                ("A", 30),
+                ("B", 20),
+                ("C", 10),
+                ("D", 10),
+                ("E", 10),
+                ("F", 5),
+            ],
+        )
+        gold_sql = "SELECT name, score FROM items ORDER BY score DESC, name ASC LIMIT 3"
+
+        # System picks D instead of C at rank 3 (both tied at score=10) -> PASS.
+        sys_tie_sql = "SELECT name, score FROM items ORDER BY score DESC, name DESC LIMIT 3"
+        sys_tie_df = pd.read_sql_query(sys_tie_sql, con)
+        ok_tie, reason = compare_sql_results(
+            con, gold_sql, sys_tie_sql, sys_tie_df, answer_columns=["name"]
+        )
+        assert ok_tie, reason
+
+        # System picks F (score=5, NOT tied at boundary) -> FAIL.
+        sys_wrong_df = pd.DataFrame({"name": ["A", "B", "F"], "score": [30, 20, 5]})
+        ok_wrong, _ = compare_sql_results(
+            con, gold_sql, "SELECT name, score FROM items LIMIT 3", sys_wrong_df, answer_columns=["name"]
+        )
+        assert ok_wrong is False
+
+        # System swaps mandatory rank 1 and rank 2 -> FAIL.
+        sys_bad_order = pd.DataFrame({"name": ["B", "A", "C"], "score": [20, 30, 10]})
+        ok_bad_order, _ = compare_sql_results(
+            con, gold_sql, "SELECT name, score FROM items LIMIT 3", sys_bad_order, answer_columns=["name"]
+        )
+        assert ok_bad_order is False
+    finally:
+        con.close()
+
+
+def test_gold_sql_alternatives_passes_long_or_wide_and_rejects_wrong() -> None:
+    """(2) Pass if system matches gold_sql or any gold_sql_alternative; wrong answer still FAILS."""
+    cfg = load_config()
+    db_path = Path(cfg.db_path)
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        # Q210: wide gold (na_count, null_count) with long alternative.
+        wide_gold = (
+            "SELECT SUM(CASE WHEN MINOR_FLAG = 'NA' THEN 1 ELSE 0 END) AS na_count, "
+            "SUM(CASE WHEN MINOR_FLAG IS NULL THEN 1 ELSE 0 END) AS null_count FROM customer"
+        )
+        long_alt = (
+            "SELECT 'NA' AS minor_status, COUNT(*) AS customer_count FROM customer WHERE MINOR_FLAG = 'NA' "
+            "UNION ALL "
+            "SELECT 'NULL' AS minor_status, COUNT(*) AS customer_count FROM customer WHERE MINOR_FLAG IS NULL"
+        )
+        sys_long_df = pd.read_sql_query(long_alt, con)
+        ok_alt, reason = compare_sql_results(
+            con,
+            gold_sql=wide_gold,
+            sys_sql=long_alt,
+            sys_df=sys_long_df,
+            answer_columns=["na_count", "null_count"],
+            gold_sql_alternatives=[long_alt],
+        )
+        assert ok_alt, reason
+
+        # Wrong counts in long format must still FAIL.
+        sys_wrong_long = pd.DataFrame({"minor_status": ["NA", "NULL"], "customer_count": [999, 0]})
+        ok_wrong, _ = compare_sql_results(
+            con,
+            gold_sql=wide_gold,
+            sys_sql=long_alt,
+            sys_df=sys_wrong_long,
+            answer_columns=["na_count", "null_count"],
+            gold_sql_alternatives=[long_alt],
+        )
+        assert ok_wrong is False
+    finally:
+        con.close()

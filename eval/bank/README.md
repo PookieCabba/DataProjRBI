@@ -19,6 +19,10 @@ This directory contains the hand-authored evaluation benchmark for the local `cu
    ```sql
    (strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))
    ```
+   Every tenure calculation (time in completed years since `CUSTOMER_CREATION_DATE`) uses the same completed-years expression:
+   ```sql
+   (strftime('%Y','now') - strftime('%Y',CUSTOMER_CREATION_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',CUSTOMER_CREATION_DATE))
+   ```
 2. **Deterministic Ordering for `LIMIT` Queries:**
    Every query containing `LIMIT` includes a deterministic tie-breaker in `ORDER BY` (e.g. `UCIC ASC` for row-level queries or the grouped key `ASC` for aggregated queries) so execution-accuracy comparisons are reproducible.
 3. **Single-Answer Questions:**

@@ -82,6 +82,8 @@ _LLM_PATCH_MODULES = (
 
 _ORDER_BY_RE = re.compile(r"\bORDER\s+BY\b", re.IGNORECASE)
 _LIMIT_RE = re.compile(r"\bLIMIT\b", re.IGNORECASE)
+_TRAILING_LIMIT_RE = re.compile(r"\s+LIMIT\s+(\d+)\s*$", re.IGNORECASE)
+_OFFSET_RE = re.compile(r"\bOFFSET\b", re.IGNORECASE)
 _AGG_RE = re.compile(
     r"\b(COUNT|SUM|AVG|MIN|MAX|GROUP\s+BY|HAVING|DISTINCT|ROUND)\b",
     re.IGNORECASE,
@@ -585,6 +587,221 @@ def compare_dataframes(
     return False, "Row/column multiset mismatch across all candidate column mappings"
 
 
+def _strip_trailing_limit(sql: str | None) -> tuple[str | None, int | None]:
+    """Strip a trailing ``LIMIT K`` (when no OFFSET is present) and return ``(sql_no_limit, K)``."""
+    if not sql or _OFFSET_RE.search(sql):
+        return None, None
+    cleaned = sql.strip().rstrip(";").strip()
+    m = _TRAILING_LIMIT_RE.search(cleaned)
+    if not m:
+        return None, None
+    return cleaned[: m.start()].strip(), int(m.group(1))
+
+
+def _extract_primary_order_by_col(sql: str, columns: list[str]) -> str | None:
+    """Return the column name in ``columns`` matching the first ORDER BY item, if any."""
+    matches = list(_ORDER_BY_RE.finditer(sql))
+    if not matches:
+        return None
+    tail = sql[matches[-1].end() :].strip()
+    tail = _TRAILING_LIMIT_RE.sub("", tail).strip()
+    # First comma-separated ORDER BY item (at paren depth 0)
+    depth = 0
+    first_item = tail
+    for i, ch in enumerate(tail):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            first_item = tail[:i]
+            break
+    expr = re.sub(r"\s+(ASC|DESC)\s*$", "", first_item.strip(), flags=re.IGNORECASE).strip()
+    expr = expr.strip('"').strip("'").strip("`")
+    col_map = {c.lower(): c for c in columns}
+    return col_map.get(expr.lower())
+
+
+def _is_multiset_subset(
+    sub_rows: list[tuple[Any, ...]],
+    pool_rows: list[tuple[Any, ...]],
+    tol: float = NUMERIC_TOL,
+) -> bool:
+    """Return True if every row in ``sub_rows`` matches a distinct row in ``pool_rows``."""
+    if len(sub_rows) > len(pool_rows):
+        return False
+    remaining = list(pool_rows)
+    for row in sub_rows:
+        match_idx: int | None = None
+        for idx, cand in enumerate(remaining):
+            if _rows_equal(row, cand, tol=tol):
+                match_idx = idx
+                break
+        if match_idx is None:
+            return False
+        remaining.pop(match_idx)
+    return True
+
+
+def compare_with_limit_ties(
+    full_gold_df: pd.DataFrame,
+    sys_df: pd.DataFrame,
+    limit_k: int,
+    primary_order_col: str,
+    tol: float = NUMERIC_TOL,
+    answer_columns: list[str] | None = None,
+) -> tuple[bool, str]:
+    """Accept ``sys_df`` if its ``limit_k`` rows respect rank buckets and pick validly from ties."""
+    if len(sys_df) != limit_k:
+        return False, f"Row count mismatch for LIMIT {limit_k}: system={len(sys_df)}"
+    if len(full_gold_df) < limit_k:
+        return False, f"Full gold result has fewer than LIMIT {limit_k} rows"
+    if primary_order_col not in full_gold_df.columns:
+        return False, f"Primary ORDER BY column {primary_order_col!r} not in gold DataFrame"
+
+    # Build ordered rank buckets by primary ORDER BY value.
+    order_vals = [_normalize_cell(v) for v in full_gold_df[primary_order_col].tolist()]
+    buckets: list[tuple[int, int]] = []
+    start = 0
+    while start < len(order_vals):
+        end = start + 1
+        while end < len(order_vals) and _cells_equal(order_vals[start], order_vals[end], tol=tol):
+            end += 1
+        buckets.append((start, end))
+        if end >= limit_k:
+            break
+        start = end
+
+    # Determine the end of the boundary bucket (the last bucket in `buckets`).
+    boundary_end = buckets[-1][1]
+    eligible_gold_df = full_gold_df.iloc[:boundary_end]
+    if answer_columns:
+        missing_ans = [c for c in answer_columns if c not in eligible_gold_df.columns]
+        if missing_ans:
+            return False, f"Gold DataFrame missing declared answer_columns: {missing_ans}"
+        eligible_gold_df = eligible_gold_df[answer_columns]
+
+    n_cols_gold = eligible_gold_df.shape[1]
+    n_cols_sys = sys_df.shape[1]
+    if n_cols_sys < n_cols_gold:
+        return False, f"Column count mismatch: gold={n_cols_gold}, system={n_cols_sys}"
+
+    gold_rows = _df_to_rows(eligible_gold_df)
+    sys_rows = _df_to_rows(sys_df)
+
+    # Candidate system columns for each gold column: every value in sys_col must appear in gold_col.
+    gold_cols = [[row[c] for row in gold_rows] for c in range(n_cols_gold)]
+    sys_cols = [[row[c] for row in sys_rows] for c in range(n_cols_sys)]
+
+    candidates: list[list[int]] = []
+    for g in range(n_cols_gold):
+        cands: list[int] = []
+        for s in range(n_cols_sys):
+            if all(any(_cells_equal(sv, gv, tol=tol) for gv in gold_cols[g]) for sv in sys_cols[s]):
+                cands.append(s)
+        if not cands:
+            return False, f"Tie-aware mismatch: gold column {g} has no compatible system column"
+        candidates.append(cands)
+
+    order = sorted(range(n_cols_gold), key=lambda g: len(candidates[g]))
+    mapping = [-1] * n_cols_gold
+    used_sys: set[int] = set()
+
+    def matches_buckets(projected: list[tuple[Any, ...]]) -> bool:
+        for b_start, b_end in buckets:
+            if b_end <= limit_k:
+                if not _multiset_rows_equal(
+                    gold_rows[b_start:b_end], projected[b_start:b_end], tol=tol
+                ):
+                    return False
+            else:
+                if not _is_multiset_subset(
+                    projected[b_start:limit_k], gold_rows[b_start:b_end], tol=tol
+                ):
+                    return False
+        return True
+
+    def search(pos: int) -> bool:
+        if pos == n_cols_gold:
+            projected = [
+                tuple(row[mapping[g]] for g in range(n_cols_gold)) for row in sys_rows
+            ]
+            return matches_buckets(projected)
+        g = order[pos]
+        for s in candidates[g]:
+            if s in used_sys:
+                continue
+            used_sys.add(s)
+            mapping[g] = s
+            if search(pos + 1):
+                return True
+            used_sys.remove(s)
+            mapping[g] = -1
+        return False
+
+    if search(0):
+        return True, "ok (matched within ORDER BY LIMIT ties)"
+    return False, "Order-sensitive mismatch (including LIMIT boundary ties)"
+
+
+def compare_sql_results(
+    con: sqlite3.Connection,
+    gold_sql: str,
+    sys_sql: str,
+    sys_df: pd.DataFrame,
+    answer_columns: list[str] | None = None,
+    gold_sql_alternatives: list[str] | None = None,
+) -> tuple[bool, str]:
+    """Compare system SQL output against gold SQL (with LIMIT-tie support) and any alternatives."""
+
+    def _check_one(
+        candidate_gold_sql: str,
+        ans_cols: list[str] | None,
+    ) -> tuple[bool, str]:
+        tol = compute_numeric_tolerance(candidate_gold_sql, sys_sql)
+        order_sensitive = _has_order_by_with_limit(candidate_gold_sql)
+        gold_df = _exec_readonly_sql(con, candidate_gold_sql)
+        ok, reason = compare_dataframes(
+            gold_df,
+            sys_df,
+            order_sensitive=order_sensitive,
+            tol=tol,
+            answer_columns=ans_cols,
+        )
+        if ok:
+            return True, "ok"
+        if order_sensitive:
+            unlimited_sql, limit_k = _strip_trailing_limit(candidate_gold_sql)
+            if unlimited_sql and limit_k:
+                full_gold_df = _exec_readonly_sql(con, unlimited_sql)
+                primary_col = _extract_primary_order_by_col(
+                    unlimited_sql, list(full_gold_df.columns)
+                )
+                if primary_col and len(full_gold_df) > limit_k:
+                    tie_ok, tie_reason = compare_with_limit_ties(
+                        full_gold_df,
+                        sys_df,
+                        limit_k=limit_k,
+                        primary_order_col=primary_col,
+                        tol=tol,
+                        answer_columns=ans_cols,
+                    )
+                    if tie_ok:
+                        return True, tie_reason
+        return False, reason
+
+    passed, primary_reason = _check_one(gold_sql, answer_columns)
+    if passed:
+        return True, primary_reason
+
+    for alt_sql in gold_sql_alternatives or []:
+        alt_ok, _ = _check_one(alt_sql, None)
+        if alt_ok:
+            return True, "ok (matched gold_sql_alternative)"
+
+    return False, primary_reason
+
+
 def _extract_columns(sql: str) -> set[str]:
     upper = sql.upper()
     return {col for col in SCHEMA_COLUMNS if re.search(rf"\b{col}\b", upper)}
@@ -718,6 +935,7 @@ def evaluate_single_turn(
         answerable = bool(rec["answerable"])
         gold_sql = rec.get("gold_sql")
         answer_columns = rec.get("answer_columns")
+        gold_sql_alternatives = rec.get("gold_sql_alternatives") or []
         notes = str(rec.get("notes") or "")
 
         if idx > 0 and delay > 0:
@@ -776,27 +994,24 @@ def evaluate_single_turn(
                 diff_reason = sys_error or f"No executable SQL returned (sql={sys_sql!r}, coverage={coverage!r})"
             else:
                 try:
-                    gold_df = _exec_readonly_sql(con, str(gold_sql))
+                    sys_df = _exec_readonly_sql(con, sys_sql)
                 except Exception as exc:
                     passed = False
-                    diff_reason = f"Gold SQL execution error: {exc}"
+                    sys_error = f"System SQL execution error: {exc}"
+                    diff_reason = sys_error
                 else:
                     try:
-                        sys_df = _exec_readonly_sql(con, sys_sql)
+                        passed, diff_reason = compare_sql_results(
+                            con=con,
+                            gold_sql=str(gold_sql),
+                            sys_sql=sys_sql,
+                            sys_df=sys_df,
+                            answer_columns=answer_columns,
+                            gold_sql_alternatives=gold_sql_alternatives,
+                        )
                     except Exception as exc:
                         passed = False
-                        sys_error = f"System SQL execution error: {exc}"
-                        diff_reason = sys_error
-                    else:
-                        order_sensitive = _has_order_by_with_limit(gold_sql)
-                        tol = compute_numeric_tolerance(gold_sql, sys_sql)
-                        passed, diff_reason = compare_dataframes(
-                            gold_df,
-                            sys_df,
-                            order_sensitive=order_sensitive,
-                            tol=tol,
-                            answer_columns=answer_columns,
-                        )
+                        diff_reason = f"Gold SQL execution error: {exc}"
 
             if not passed:
                 failure_type = classify_failure(
@@ -917,13 +1132,13 @@ def evaluate_conversations(
                             sys_last_question = question
                             sys_last_sql = sys_sql
                             sys_last_df = sys_df
-                            tol = compute_numeric_tolerance(gold_sql, sys_sql)
-                            passed, diff_reason = compare_dataframes(
-                                gold_df,
-                                sys_df,
-                                order_sensitive=_has_order_by_with_limit(gold_sql),
-                                tol=tol,
+                            passed, diff_reason = compare_sql_results(
+                                con=con,
+                                gold_sql=str(gold_sql),
+                                sys_sql=sys_sql,
+                                sys_df=sys_df,
                                 answer_columns=answer_columns,
+                                gold_sql_alternatives=turn.get("gold_sql_alternatives") or [],
                             )
                         except Exception as exc:
                             passed = False

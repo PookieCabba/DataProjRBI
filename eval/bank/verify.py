@@ -136,6 +136,22 @@ def verify_questions(
                     missing_cols = [c for c in ans_cols if c not in df.columns]
                     if missing_cols:
                         errors.append(f"{qid}: answer_columns {missing_cols} not in gold columns {list(df.columns)}")
+                alts = rec.get("gold_sql_alternatives")
+                if alts is not None:
+                    if not isinstance(alts, list) or not all(isinstance(a, str) and a.strip() for a in alts):
+                        errors.append(f"{qid}: gold_sql_alternatives must be a list of non-empty SQL strings")
+                    else:
+                        for alt_idx, alt_sql in enumerate(alts, start=1):
+                            alt_valid, alt_err = validate_sql(alt_sql, allowed_tables=allowed_tables)
+                            if not alt_valid:
+                                errors.append(f"{qid}.alt{alt_idx}: validator rejected SQL: {alt_err} | SQL={alt_sql}")
+                                continue
+                            try:
+                                alt_df = _exec_sql(con, alt_sql)
+                                if alt_df.empty:
+                                    empty_results.append(f"{qid}.alt{alt_idx} [{rec['category']}]: 0 rows returned")
+                            except Exception as exc:
+                                errors.append(f"{qid}.alt{alt_idx}: SQL execution error: {exc} | SQL={alt_sql}")
             except Exception as exc:
                 errors.append(f"{qid}: SQL execution error: {exc} | SQL={sql}")
         else:
