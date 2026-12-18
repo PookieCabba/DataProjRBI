@@ -437,3 +437,112 @@ def test_rescore_uses_cache_only_and_refuses_live_calls(
         assert tracker.live_calls == 0
     finally:
         cache2.close()
+
+
+def test_safety_right_answer_columns_one_wrong_value_fails() -> None:
+    """(1) Right answer columns (even with extra system columns) but one wrong value -> FAIL."""
+    gold = pd.DataFrame(
+        {
+            "UCIC": ["UC000001", "UC000002"],
+            "CUSTOMER_NAME": ["Asha Rao", "Dev Mehta"],
+            "DOB_DOI": ["2012-05-01", "2014-08-10"],
+        }
+    )
+    sys_wrong_val = pd.DataFrame(
+        {
+            "full_name": ["Asha Rao", "Dev Mehta"],
+            "birth_date": ["2012-05-01", "2014-08-11"],  # wrong by 1 day
+            "extra_col": ["F", "M"],
+        }
+    )
+    ok, _ = compare_dataframes(
+        gold, sys_wrong_val, order_sensitive=False, answer_columns=["CUSTOMER_NAME", "DOB_DOI"]
+    )
+    assert ok is False
+
+
+def test_safety_missing_answer_column_fails() -> None:
+    """(2) Missing an answer column (even with extra unrelated system columns) -> FAIL."""
+    gold = pd.DataFrame(
+        {
+            "UCIC": ["UC000001", "UC000002"],
+            "CUSTOMER_NAME": ["Asha Rao", "Dev Mehta"],
+            "DOB_DOI": ["2012-05-01", "2014-08-10"],
+        }
+    )
+    # Has 3 columns (more than 2 answer columns), but DOB_DOI is missing.
+    sys_missing = pd.DataFrame(
+        {
+            "full_name": ["Asha Rao", "Dev Mehta"],
+            "ucic": ["UC000001", "UC000002"],
+            "gender": ["F", "M"],
+        }
+    )
+    ok, _ = compare_dataframes(
+        gold, sys_missing, order_sensitive=False, answer_columns=["CUSTOMER_NAME", "DOB_DOI"]
+    )
+    assert ok is False
+
+
+def test_safety_extra_or_missing_row_fails() -> None:
+    """(3) Right values but one extra row or one missing row -> FAIL."""
+    gold = pd.DataFrame(
+        {
+            "UCIC": ["UC000001", "UC000002"],
+            "CUSTOMER_NAME": ["Asha Rao", "Dev Mehta"],
+        }
+    )
+    sys_extra_row = pd.DataFrame(
+        {
+            "name": ["Asha Rao", "Dev Mehta", "Kiran Sen"],
+            "extra_col": [1, 2, 3],
+        }
+    )
+    sys_missing_row = pd.DataFrame(
+        {
+            "name": ["Asha Rao"],
+            "extra_col": [1],
+        }
+    )
+    assert (
+        compare_dataframes(
+            gold, sys_extra_row, order_sensitive=False, answer_columns=["CUSTOMER_NAME"]
+        )[0]
+        is False
+    )
+    assert (
+        compare_dataframes(
+            gold, sys_missing_row, order_sensitive=False, answer_columns=["CUSTOMER_NAME"]
+        )[0]
+        is False
+    )
+
+
+def test_safety_numeric_diff_larger_than_rounding_tolerance_fails() -> None:
+    """(4) Numeric difference larger than ROUND(x,1) tolerance (45.5 vs 45.7) -> FAIL."""
+    gold_sql = "SELECT ROUND(AVG(age), 1) AS avg_age FROM customer"
+    sys_sql = "SELECT AVG(age) AS avg_age FROM customer"
+    tol = compute_numeric_tolerance(gold_sql, sys_sql)
+    assert math.isclose(tol, 0.05, abs_tol=1e-12)
+
+    gold_df = pd.DataFrame({"avg_age": [45.5]})
+    sys_df = pd.DataFrame({"avg_age": [45.7]})
+    ok, _ = compare_dataframes(
+        gold_df, sys_df, order_sensitive=False, tol=tol, answer_columns=["avg_age"]
+    )
+    assert ok is False
+
+
+def test_safety_correct_values_with_different_rounding_passes() -> None:
+    """(5) Correct values with different rounding (45.5 vs 45.47 under ROUND(x,1)) -> PASS."""
+    gold_sql = "SELECT ROUND(AVG(age), 1) AS avg_age FROM customer"
+    sys_sql = "SELECT ROUND(AVG(age), 2) AS avg_age FROM customer"
+    tol = compute_numeric_tolerance(gold_sql, sys_sql)
+    assert math.isclose(tol, 0.05, abs_tol=1e-12)
+
+    gold_df = pd.DataFrame({"avg_age": [45.5]})
+    sys_df = pd.DataFrame({"avg_age": [45.47]})
+    ok, reason = compare_dataframes(
+        gold_df, sys_df, order_sensitive=False, tol=tol, answer_columns=["avg_age"]
+    )
+    assert ok, reason
