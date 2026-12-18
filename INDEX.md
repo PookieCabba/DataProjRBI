@@ -44,6 +44,7 @@ Multi-turn chat router, session state, context builder, and orchestrator.
 
 - `chat/__init__.py` - Phase 2B-D chat routing and orchestration package.
 - `chat/context.py` - Compact per-turn conversation context with hard token budget.
+- `chat/hybrid.py` - Hybrid ('both' route) pipeline combining RBI KYC rule extraction with NL2SQL execution.
 - `chat/orchestrator.py` - Chat orchestrator dispatching routed questions to RAG, NL2SQL, or fixed replies.
 - `chat/router.py` - Intent router for dispatching user messages to rules, data, both, smalltalk, or out_of_scope.
 - `chat/sessions.py` - Thread-safe in-memory session store for chat history, compact context, and data state.
@@ -217,6 +218,7 @@ Pytest unit and integration test suite.
 - `tests/test_db_seed_and_schema.py` - Pytest suite for db.seed, db.schema, and customer_data_dictionary.csv (Step 2D-0).
 - `tests/test_error_handling.py` - Mocked unit tests for LLM error classification, 3s single retry, no history pollution, and 140-char excerpts.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
+- `tests/test_hybrid.py` - Mock-LLM unit and orchestrator tests for Step 2D-1 (chat/hybrid.py and 'both' route).
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_rag_answerer.py` - Pytest suite for rag.answerer (mocked retrieval and LLM, zero real API calls).

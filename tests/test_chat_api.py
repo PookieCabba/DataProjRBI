@@ -111,7 +111,7 @@ def test_chat_data_route(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_chat_both_smalltalk_and_out_of_scope_routes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """both returns step 2D error; smalltalk and out_of_scope return fixed replies without extra LLM calls."""
+    """both runs the hybrid pipeline; smalltalk and out_of_scope return fixed replies without extra LLM calls."""
     client = TestClient(app)
 
     monkeypatch.setattr(
@@ -119,15 +119,31 @@ def test_chat_both_smalltalk_and_out_of_scope_routes(monkeypatch: pytest.MonkeyP
         lambda *args, **kwargs: json.dumps(
             {
                 "route": "both",
-                "standalone_question": "Which customers are overdue?",
-                "sub_questions": ["periodic KYC"],
+                "standalone_question": "Which high-risk customers are overdue for KYC?",
+                "sub_questions": ["periodic KYC updation high risk"],
                 "reason": "hybrid",
             }
         ),
     )
-    resp_both = client.post("/api/chat", json={"session_id": "s3", "message": "Which customers are overdue?"})
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_excerpts",
+        lambda *args, **kwargs: {
+            "chunks_used": [],
+            "retrieved": [],
+            "best_dense_score": 0.1,
+            "concept_term": None,
+            "coverage": "none",
+            "related_sections": [],
+            "no_coverage_answer": "The Directions do not give a direct answer to this.",
+        },
+    )
+    resp_both = client.post("/api/chat", json={"session_id": "s3", "message": "Which high-risk customers are overdue for KYC?"})
     assert resp_both.status_code == 200
-    assert "step 2D" in resp_both.json()["error"]
+    body_both = resp_both.json()
+    assert body_both["route"] == "both"
+    assert body_both["coverage"] == "none"
+    assert body_both["sql"] is None
+    assert "skipped" in body_both["answer"].lower()
 
     monkeypatch.setattr(
         "chat.router.generate",

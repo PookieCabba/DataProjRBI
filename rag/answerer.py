@@ -603,7 +603,7 @@ def _verify_parts_citations(
     return verified, new_cov, final_answer
 
 
-def answer(
+def retrieve_excerpts(
     question: str,
     k: int | None = None,
     config: Config | None = None,
@@ -611,7 +611,17 @@ def answer(
     sub_questions: list[str] | None = None,
     anchor_paras: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Answer a question strictly from retrieved circular chunks with citations."""
+    """Retrieve and budget circular excerpts for ``question`` + ``sub_questions`` (zero LLM calls).
+
+    Returns a dict with:
+    - ``chunks_used``: budgeted chunks ready for prompting (or raw retrieved when below threshold)
+    - ``retrieved``: raw retrieved chunks
+    - ``best_dense_score``: highest dense score among retrieved chunks
+    - ``concept_term``: extracted concept term if ``question`` is a definition query
+    - ``coverage``: ``"none"`` if no chunks meet ``cfg.rag_min_score``, else ``"ok"``
+    - ``related_sections``: nearest related sections when coverage is ``"none"``
+    - ``no_coverage_answer``: user-facing no-coverage message when coverage is ``"none"``
+    """
     cfg = config or load_config()
     top_k = k if k is not None else cfg.rag_top_k
 
@@ -630,6 +640,7 @@ def answer(
         retrieved = search_multi([question] + sub_qs, k=k, config=cfg)
     else:
         retrieved = search(question, k=top_k, config=cfg)
+
     dense_scores = [
         float(c["dense_score"])
         for c in retrieved
@@ -641,15 +652,15 @@ def answer(
     if not retrieved or best_dense_score < cfg.rag_min_score:
         related_sections = _build_related_sections(retrieved, chunks_path=chunks_path)
         return {
-            "answer": _format_no_coverage_answer(related_sections, concept_term=concept_term),
-            "parts": [],
-            "citations": [],
-            "unverified_citations": [],
-            "related_sections": related_sections,
-            "coverage": "none",
-            "supported": False,
-            "reason": "low_score",
             "chunks_used": retrieved,
+            "retrieved": retrieved,
+            "best_dense_score": best_dense_score,
+            "concept_term": concept_term,
+            "coverage": "none",
+            "related_sections": related_sections,
+            "no_coverage_answer": _format_no_coverage_answer(
+                related_sections, concept_term=concept_term
+            ),
         }
 
     extra_chunks = _fetch_referenced_chunks(retrieved, chunks_path=chunks_path)
@@ -661,6 +672,54 @@ def answer(
     candidate_chunks = retrieved + extra_chunks + concept_chunks
     chunk_budget = getattr(cfg, "answer_chunk_token_budget", ANSWER_CHUNK_TOKEN_BUDGET)
     chunks_used = _select_chunks_within_budget(candidate_chunks, token_budget=chunk_budget)
+
+    return {
+        "chunks_used": chunks_used,
+        "retrieved": retrieved,
+        "best_dense_score": best_dense_score,
+        "concept_term": concept_term,
+        "coverage": "ok",
+        "related_sections": [],
+        "no_coverage_answer": "",
+    }
+
+
+def answer(
+    question: str,
+    k: int | None = None,
+    config: Config | None = None,
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    sub_questions: list[str] | None = None,
+    anchor_paras: list[str] | None = None,
+) -> dict[str, Any]:
+    """Answer a question strictly from retrieved circular chunks with citations."""
+    cfg = config or load_config()
+    retrieval = retrieve_excerpts(
+        question=question,
+        k=k,
+        config=cfg,
+        chunks_path=chunks_path,
+        sub_questions=sub_questions,
+        anchor_paras=anchor_paras,
+    )
+    retrieved = retrieval["retrieved"]
+    best_dense_score = retrieval["best_dense_score"]
+    concept_term = retrieval["concept_term"]
+
+    if retrieval["coverage"] == "none":
+        return {
+            "answer": retrieval["no_coverage_answer"],
+            "parts": [],
+            "citations": [],
+            "unverified_citations": [],
+            "related_sections": retrieval["related_sections"],
+            "coverage": "none",
+            "supported": False,
+            "reason": "low_score",
+            "chunks_used": retrieved,
+        }
+
+    chunks_used = retrieval["chunks_used"]
 
     user_prompt = _build_user_prompt(question=question, chunks=chunks_used)
     try:

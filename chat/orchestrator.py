@@ -13,6 +13,7 @@ import pandas as pd
 from cache.sql_cache import get_cached_explanation, set_cached_explanation
 from chat import sessions
 from chat.context import CONTEXT_MAX_TOKENS, render_compact_context
+from chat.hybrid import run_hybrid
 from chat.router import route_question
 from chat.state import DataSessionState, build_data_state
 from config import Config, load_config
@@ -50,9 +51,6 @@ _OUT_OF_SCOPE_REPLY = (
     "(rules, thresholds, definitions, and procedures) or query the local customer database "
     "(counts, breakdowns, and trends). Please ask a question on one of those topics."
 )
-_HYBRID_PENDING_ERROR = (
-    "Hybrid questions combining RBI rules and customer data arrive in step 2D."
-)
 
 
 @dataclass
@@ -78,6 +76,10 @@ class ChatResponse:
     cache: dict[str, str] | None = None
     context_tokens: int = 0
     related_sections: list[dict[str, str]] = field(default_factory=list)
+    rules: list[dict[str, Any]] = field(default_factory=list)
+    data_question: str | None = None
+    assumptions: list[str] = field(default_factory=list)
+    missing_data: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready dict representation."""
@@ -783,14 +785,79 @@ def handle(
             cfg=cfg,
         )
     elif route == "both":
-        response = ChatResponse(
-            route=route,
-            standalone_question=standalone,
-            answer="",
-            coverage="none",
-            reason="router_fallback" if is_router_fallback else router_reason,
-            error=_HYBRID_PENDING_ERROR,
+        is_followup_with_anchors = (
+            not bool(route_res.get("is_new_topic", False))
+            and bool(ctx.topic_state.get("anchor_paras"))
         )
+        anchor_paras = (
+            list(ctx.topic_state["anchor_paras"]) if is_followup_with_anchors else None
+        )
+        hybrid_res = run_hybrid(
+            standalone_question=standalone,
+            sub_questions=sub_questions or None,
+            anchor_paras=anchor_paras,
+            config=cfg,
+        )
+        if hybrid_res.coverage == "error":
+            response = ChatResponse(
+                route=route,
+                standalone_question=standalone,
+                answer=hybrid_res.answer,
+                coverage="error",
+                reason=hybrid_res.reason,
+                citations=hybrid_res.citations,
+                error=hybrid_res.error,
+                source="hybrid",
+                rules=hybrid_res.rules,
+                data_question=hybrid_res.data_question,
+                assumptions=hybrid_res.assumptions,
+                missing_data=hybrid_res.missing_data,
+            )
+        else:
+            if hybrid_res.sql and not hybrid_res.error:
+                sessions.set_last_data_state(
+                    cleaned_sid,
+                    build_data_state(
+                        question=cleaned_msg,
+                        standalone_question=hybrid_res.data_question or standalone,
+                        sql=hybrid_res.sql,
+                        dataframe=hybrid_res.dataframe,
+                    ),
+                )
+            columns, rows, row_count = _serialize_dataframe(
+                hybrid_res.dataframe, max_rows=cfg.max_rows
+            )
+            chart_payload = None
+            if hybrid_res.figure is not None:
+                chart_payload = {
+                    "spec": hybrid_res.chart_spec,
+                    "figure": json.loads(hybrid_res.figure.to_json()),
+                }
+            if hybrid_res.related_sections:
+                _last_related_sections[cleaned_sid] = hybrid_res.related_sections
+            res_reason = "router_fallback" if is_router_fallback else hybrid_res.reason
+            response = ChatResponse(
+                route=route,
+                standalone_question=standalone,
+                answer=hybrid_res.answer,
+                coverage=hybrid_res.coverage,
+                reason=res_reason,
+                citations=hybrid_res.citations,
+                sql=hybrid_res.sql,
+                columns=columns,
+                rows=rows,
+                row_count=row_count,
+                chart=chart_payload,
+                attempts=hybrid_res.attempts,
+                error=hybrid_res.error,
+                source="hybrid",
+                cache=hybrid_res.cache,
+                related_sections=hybrid_res.related_sections,
+                rules=hybrid_res.rules,
+                data_question=hybrid_res.data_question,
+                assumptions=hybrid_res.assumptions,
+                missing_data=hybrid_res.missing_data,
+            )
     elif route == "ack":
         last_topic = str(ctx.topic_state.get("subject") or "").strip() or "your previous question"
         last_related = _last_related_sections.get(cleaned_sid, [])
