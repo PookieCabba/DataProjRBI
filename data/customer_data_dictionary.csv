@@ -26,3 +26,10 @@ NA: Not Applicable (For non-individual accounts)"
 "38","MOBILE_NUMBER","TEXT","Mobile number ","-","Bank shall provide Mobile number registered with the Bank. If multiple mobile numbers are reported, provide the primary or main mobile Number of the customer that is being used for all the correspondence, alerts, OTPs etc. Zero or Country code or any special characters shall not be prefixed in this data field"
 "43","COM_AREA_PINCODE","TEXT","Communication Postal Code of the Area ","","Bank shall provide Communication Postal Code of the Area "
 "50","CUSTOMER_CREATION_DATE","DATE (DD-MM-YYYY)","Date of Customer Creation","-","Bank shall provide date of Customer creation"
+"51","RISK_CATEGORY","TEXT","Customer KYC risk category","L
+M
+H","L: Low risk
+M: Medium risk
+H: High risk
+Assumed column (confirm against real schema)"
+"52","LAST_KYC_UPDATE_DATE","DATE (YYYY-MM-DD)","Date of last KYC update / periodic updation","Date in ""YYYY-MM-DD"" format.","ISO date on or after CUSTOMER_CREATION_DATE and not after today; equals CUSTOMER_CREATION_DATE if never updated since onboarding. Assumed column (confirm against real schema)"

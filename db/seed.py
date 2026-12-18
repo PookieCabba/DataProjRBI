@@ -14,6 +14,9 @@ from db.connection import get_engine
 DEFAULT_DICTIONARY_PATH = Path("data/customer_data_dictionary.csv")
 ROW_COUNT = 1000
 SEED = 42
+# Fixed reference date matching the original seeded dataset so re-running seed.py
+# preserves all existing rows and gold SQL results deterministically.
+SEED_REFERENCE_DATE = date(2026, 12, 10)
 
 # Realistic 6-digit Indian pincodes across major cities.
 INDIAN_PINCODES: tuple[str, ...] = (
@@ -51,11 +54,36 @@ def _calculate_age(dob: date, ref: date) -> int:
     return ref.year - dob.year - ((ref.month, ref.day) < (dob.month, dob.day))
 
 
+def _generate_kyc_fields(
+    cust_gender: str,
+    creation_date: date,
+    kyc_rng: random.Random,
+    today: date,
+) -> tuple[str, str]:
+    """Generate RISK_CATEGORY and LAST_KYC_UPDATE_DATE using an isolated RNG.
+
+    Using a separate RNG ensures existing columns remain byte-for-byte identical
+    to the pre-2D-0 dataset.
+    """
+    if cust_gender == "O":
+        risk_category = kyc_rng.choices(["L", "M", "H"], weights=[0.35, 0.42, 0.23])[0]
+    else:
+        risk_category = kyc_rng.choices(["L", "M", "H"], weights=[0.78, 0.17, 0.05])[0]
+
+    if creation_date >= today or kyc_rng.random() < 0.25:
+        last_kyc_update_date = creation_date
+    else:
+        last_kyc_update_date = _random_date(kyc_rng, creation_date + timedelta(days=1), today)
+
+    return risk_category, last_kyc_update_date.isoformat()
+
+
 def _generate_customer_row(
     index: int,
     fake: Faker,
     rng: random.Random,
     today: date,
+    kyc_rng: random.Random | None = None,
 ) -> dict[str, str]:
     """Generate a single consistent customer record."""
     ucic = f"UC{index:06d}"
@@ -105,6 +133,15 @@ def _generate_customer_row(
     mobile_number = f"{rng.choice('6789')}{rng.randint(0, 999999999):09d}"
     pincode = rng.choice(INDIAN_PINCODES)
 
+    if kyc_rng is None:
+        kyc_rng = random.Random(SEED + index)
+    risk_category, last_kyc_update_date = _generate_kyc_fields(
+        cust_gender=cust_gender,
+        creation_date=creation_date,
+        kyc_rng=kyc_rng,
+        today=today,
+    )
+
     return {
         "UCIC": ucic,
         "CUSTOMER_NAME": customer_name,
@@ -115,6 +152,8 @@ def _generate_customer_row(
         "MOBILE_NUMBER": mobile_number,
         "COM_AREA_PINCODE": pincode,
         "CUSTOMER_CREATION_DATE": creation_date.isoformat(),
+        "RISK_CATEGORY": risk_category,
+        "LAST_KYC_UPDATE_DATE": last_kyc_update_date,
     }
 
 
@@ -123,6 +162,7 @@ def seed_database(
     dictionary_path: Path | str = DEFAULT_DICTIONARY_PATH,
     row_count: int = ROW_COUNT,
     seed: int = SEED,
+    reference_date: date = SEED_REFERENCE_DATE,
 ) -> int:
     """Drop and recreate the ``customer`` table and insert ``row_count`` rows."""
     dict_df = pd.read_csv(dictionary_path)
@@ -138,9 +178,13 @@ def seed_database(
     Faker.seed(seed)
     fake = Faker("en_IN")
     rng = random.Random(seed)
-    today = date.today()
+    kyc_rng = random.Random(seed + 1)
+    today = min(reference_date, date.today())
 
-    rows = [_generate_customer_row(i, fake, rng, today) for i in range(1, row_count + 1)]
+    rows = [
+        _generate_customer_row(i, fake, rng, today, kyc_rng=kyc_rng)
+        for i in range(1, row_count + 1)
+    ]
 
     engine = get_engine(db_path)
     try:

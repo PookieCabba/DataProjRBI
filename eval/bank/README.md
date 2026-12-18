@@ -4,7 +4,7 @@ This directory contains the hand-authored evaluation benchmark for the local `cu
 
 ## Files
 
-- `questions.jsonl` — 300 single-turn bank-analyst questions across 19 categories (275 answerable, 25 unanswerable), with a deterministic stratified 60/20/20 `train` / `dev` / `test` split (seed `42`).
+- `questions.jsonl` — 310 single-turn bank-analyst questions across 20 categories (287 answerable, 23 unanswerable), with a deterministic stratified `train` / `dev` / `test` split.
 - `conversations.jsonl` — 60 three-turn analyst conversations (180 turns total) covering `new_query`, `refine_sql`, `transform_result`, and `explain_result`, with a deterministic 60/20/20 split.
 - `verify.py` — Validates all `gold_sql` queries and `transform_result` operations against `data/nl2sql.db`, checks for duplicates and unintended empty results, and prints category/split summaries (`--sample N` prints random rows).
 
@@ -30,5 +30,5 @@ This directory contains the hand-authored evaluation benchmark for the local `cu
 4. **Analyst Phrasing:**
    Questions are written in natural bank-analyst language rather than raw schema column names.
 5. **Unanswerable Questions:**
-   Unanswerable questions (`answerable: false`, `gold_sql: null`) ask for attributes absent from `customer` (such as risk rating, last KYC update date, account balance, PAN, Aadhaar, email, branch, state, etc.), with `notes` naming the closest available column.
+   Unanswerable questions (`answerable: false`, `gold_sql: null`) ask for attributes absent from `customer` (such as account balance, PAN, Aadhaar, email, branch, state, account freeze status, etc.), with `notes` naming the closest available column.
 

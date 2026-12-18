@@ -74,7 +74,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/*_report*.md` - Generated evaluation Markdown reports (5 files)
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
-- `eval/bank/questions.jsonl` - 300 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
+- `eval/bank/questions.jsonl` - 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
@@ -214,6 +214,7 @@ Pytest unit and integration test suite.
 - `tests/test_chunk_pages.py` - Pytest suite verifying exact page_start and page_end tracking for every chunk.
 - `tests/test_context.py` - Mocked unit tests for compact per-turn conversation context (chat/context.py).
 - `tests/test_data_followups.py` - Mocked unit tests for data follow-ups (state, router, orchestrator).
+- `tests/test_db_seed_and_schema.py` - Pytest suite for db.seed, db.schema, and customer_data_dictionary.csv (Step 2D-0).
 - `tests/test_error_handling.py` - Mocked unit tests for LLM error classification, 3s single retry, no history pollution, and 140-char excerpts.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
