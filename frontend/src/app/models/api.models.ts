@@ -32,6 +32,13 @@ export interface Citation {
   excerpt: string;
 }
 
+export interface HybridRule {
+  para_path: string;
+  pages?: string;
+  statement: string;
+  parameters?: Record<string, unknown>;
+}
+
 export type ChatRoute = 'rules' | 'data' | 'both' | 'smalltalk' | 'out_of_scope' | string;
 
 export interface ChatResponse {
@@ -49,6 +56,10 @@ export interface ChatResponse {
   attempts: string[];
   error: string | null;
   disclaimer: string;
+  rules?: HybridRule[];
+  data_question?: string | null;
+  assumptions?: string[];
+  missing_data?: string[];
 }
 
 export interface ChatResetResponse {

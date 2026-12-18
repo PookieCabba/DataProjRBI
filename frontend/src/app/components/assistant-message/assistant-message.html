@@ -9,7 +9,7 @@
   </div>
 
   <mat-card-content class="card-body">
-    @if (res.coverage === 'error' || (res.error && !isDataRoute())) {
+    @if (res.coverage === 'error' || (res.error && !isDataRoute() && !isBothRoute())) {
       <div class="inline-error">
         <mat-icon class="inline-error-icon">error_outline</mat-icon>
         <div class="inline-error-body">
@@ -26,6 +26,97 @@
             </button>
           }
         </div>
+      </div>
+    } @else if (isBothRoute() && hasHybridStructuredContent()) {
+      <div class="hybrid-panels">
+        @if (hybridRules().length > 0) {
+          <section class="rule-card" aria-label="Applicable RBI KYC Rules">
+            <div class="rule-card-header">
+              <mat-icon class="rule-card-icon">gavel</mat-icon>
+              <span>Applicable RBI KYC Rules</span>
+            </div>
+            <ul class="rule-list">
+              @for (rule of hybridRules(); track $index) {
+                @let cite = citationForRule(rule);
+                <li class="rule-item">
+                  <span class="rule-statement">{{ rule.statement }}</span>
+                  <app-source-chip
+                    [citation]="cite"
+                    [selected]="isCitationSelected(cite)"
+                    (selectCitation)="selectCitation.emit($event)"
+                  />
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (hybridDataExplanation() || res.error) {
+          <app-answer-panel
+            [explanation]="hybridDataExplanation()"
+            [loading]="false"
+            [error]="res.error"
+          />
+        }
+
+        @if (res.chart) {
+          <app-chart-view [chart]="res.chart" [loading]="false" />
+        }
+
+        @if (res.columns.length > 0 || res.row_count > 0) {
+          <app-results-table
+            [columns]="res.columns"
+            [rows]="res.rows"
+            [rowCount]="res.row_count"
+            [loading]="false"
+          />
+        }
+
+        @if (assumptions().length > 0) {
+          <mat-expansion-panel class="hybrid-disclosure assumptions-panel">
+            <mat-expansion-panel-header>
+              <mat-panel-title>
+                <mat-icon class="disclosure-icon">tune</mat-icon>
+                Assumptions
+              </mat-panel-title>
+              <mat-panel-description>
+                {{ assumptions().length }}
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <ul class="disclosure-list">
+              @for (item of assumptions(); track $index) {
+                <li>{{ item }}</li>
+              }
+            </ul>
+          </mat-expansion-panel>
+        }
+
+        @if (missingData().length > 0) {
+          <mat-expansion-panel class="hybrid-disclosure missing-data-panel">
+            <mat-expansion-panel-header>
+              <mat-panel-title>
+                <mat-icon class="disclosure-icon">warning_amber</mat-icon>
+                Not verifiable from the data
+              </mat-panel-title>
+              <mat-panel-description>
+                {{ missingData().length }}
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <ul class="disclosure-list">
+              @for (item of missingData(); track $index) {
+                <li>{{ item }}</li>
+              }
+            </ul>
+          </mat-expansion-panel>
+        }
+
+        @if (res.sql || res.attempts.length > 0) {
+          <app-sql-panel
+            [sql]="res.sql"
+            [attempts]="res.attempts"
+            [loading]="false"
+          />
+        }
       </div>
     } @else if (isDataRoute()) {
       <div class="data-panels">
@@ -60,7 +151,7 @@
       <p class="answer-text">{{ res.answer }}</p>
     }
 
-    @if (res.citations.length > 0) {
+    @if (res.citations.length > 0 && (!isBothRoute() || hybridRules().length === 0)) {
       <div class="sources-section">
         <span class="sources-label">Sources</span>
         <mat-chip-set aria-label="Source citations">

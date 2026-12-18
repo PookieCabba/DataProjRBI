@@ -116,6 +116,7 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/components/answer-panel/answer-panel.ts` - Component displaying plain-English answers, errors, and source citations.
 - `frontend/src/app/components/assistant-message/assistant-message.html` - Template for an assistant message bubble and attached analytics panels.
 - `frontend/src/app/components/assistant-message/assistant-message.scss` - Styles for assistant message bubbles and collapsible panels.
+- `frontend/src/app/components/assistant-message/assistant-message.spec.ts` - Angular unit test spec file for AssistantMessageComponent route 'both' rendering.
 - `frontend/src/app/components/assistant-message/assistant-message.ts` - Component rendering a single assistant chat turn with SQL, table, chart, and citations.
 - `frontend/src/app/components/chart-view/chart-view.html` - Template hosting the interactive Plotly chart container.
 - `frontend/src/app/components/chart-view/chart-view.scss` - Styles for the Plotly chart container.
