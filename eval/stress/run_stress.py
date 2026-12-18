@@ -525,7 +525,10 @@ def analyze_prompt_tokens(system_prompt: str, user_prompt: str) -> dict[str, Any
     elif call_type == "answer":
         sys_inst_text = system_prompt
         q_idx = user_prompt.find("\n\nQuestion:")
-        if user_prompt.startswith("Excerpts:") and q_idx != -1:
+        if (
+            user_prompt.startswith("Excerpts:")
+            or "<EXCERPTS_DATA>" in user_prompt
+        ) and q_idx != -1:
             chunks_text = user_prompt[:q_idx]
             user_msg_text = user_prompt[q_idx:]
         else:
