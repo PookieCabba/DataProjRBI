@@ -38,6 +38,7 @@ REQUIRED_Q_FIELDS = {
     "difficulty",
     "gold_sql",
     "answerable",
+    "answer_columns",
     "notes",
     "split",
 }
@@ -128,6 +129,13 @@ def verify_questions(
                 executed_dfs[qid] = df
                 if df.empty:
                     empty_results.append(f"{qid} [{rec['category']}]: 0 rows returned | Q={rec['question']!r}")
+                ans_cols = rec.get("answer_columns")
+                if not isinstance(ans_cols, list) or not ans_cols:
+                    errors.append(f"{qid}: answerable=True requires non-empty list answer_columns")
+                else:
+                    missing_cols = [c for c in ans_cols if c not in df.columns]
+                    if missing_cols:
+                        errors.append(f"{qid}: answer_columns {missing_cols} not in gold columns {list(df.columns)}")
             except Exception as exc:
                 errors.append(f"{qid}: SQL execution error: {exc} | SQL={sql}")
         else:
@@ -207,6 +215,13 @@ def verify_conversations(
                     last_df = df
                     if df.empty:
                         empty_results.append(f"{label} [{ftype}]: 0 rows returned | Q={turn.get('question')!r}")
+                    ans_cols = turn.get("answer_columns")
+                    if not isinstance(ans_cols, list) or not ans_cols:
+                        errors.append(f"{label}: {ftype} requires non-empty list answer_columns")
+                    else:
+                        missing_cols = [c for c in ans_cols if c not in df.columns]
+                        if missing_cols:
+                            errors.append(f"{label}: answer_columns {missing_cols} not in gold columns {list(df.columns)}")
                 except Exception as exc:
                     errors.append(f"{label}: SQL execution error: {exc} | SQL={sql}")
                     last_df = None
@@ -225,6 +240,13 @@ def verify_conversations(
                     last_df = new_df
                     if new_df.empty:
                         empty_results.append(f"{label} [transform_result]: 0 rows after transform | op={op}")
+                    ans_cols = turn.get("answer_columns")
+                    if not isinstance(ans_cols, list) or not ans_cols:
+                        errors.append(f"{label}: transform_result requires non-empty list answer_columns")
+                    else:
+                        missing_cols = [c for c in ans_cols if c not in new_df.columns]
+                        if missing_cols:
+                            errors.append(f"{label}: answer_columns {missing_cols} not in transformed columns {list(new_df.columns)}")
                 except Exception as exc:
                     errors.append(f"{label}: transform_result op failed: {exc} | op={op} | cols={list(last_df.columns)}")
 

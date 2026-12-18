@@ -15,16 +15,21 @@ if str(ROOT) not in sys.path:
 
 import chat.router as router_mod
 from config import load_config
+from db.schema import get_schema_text
+from eval import run_bank_eval
 from eval.run_bank_eval import (
+    CacheMissInRescoreError,
     DiskLLMCache,
     LLMTracker,
     _has_order_by_with_limit,
     compare_dataframes,
+    compute_numeric_tolerance,
     evaluate_single_turn,
     format_call_estimate,
     patch_llm_generate,
 )
 import llm.client as llm_client_mod
+from llm.prompts import SQL_GENERATOR_SYSTEM_PROMPT, build_sql_generator_user_prompt, load_glossary
 import pipeline.charts as charts_mod
 import pipeline.explainer as explainer_mod
 import pipeline.run as pipeline_run_mod
@@ -276,3 +281,159 @@ def test_eval_mode_skips_router_explainer_and_chart_and_logs_calls(
     out = capsys.readouterr().out
     assert "llm_calls=1" in out
     assert "llm_calls=2" in out
+
+
+def test_answer_columns_allows_missing_non_answer_and_extra_system_columns() -> None:
+    """(1) Pass when answer_columns match some system columns; ignore missing non-answer gold cols."""
+    gold = pd.DataFrame(
+        {
+            "UCIC": ["UC000001", "UC000002"],
+            "CUSTOMER_NAME": ["Asha Rao", "Dev Mehta"],
+            "DOB_DOI": ["2012-05-01", "2014-08-10"],
+        }
+    )
+    # System omits UCIC (non-answer column) and adds an extra CUST_GENDER column.
+    sys_ok = pd.DataFrame(
+        {
+            "birth_date": ["2014-08-10", "2012-05-01"],
+            "full_name": ["Dev Mehta", "Asha Rao"],
+            "gender": ["M", "F"],
+        }
+    )
+    # System omits DOB_DOI which IS an answer column -> must fail.
+    sys_missing_ans = pd.DataFrame({"full_name": ["Asha Rao", "Dev Mehta"]})
+
+    ok, reason = compare_dataframes(
+        gold, sys_ok, order_sensitive=False, answer_columns=["CUSTOMER_NAME", "DOB_DOI"]
+    )
+    assert ok, reason
+
+    ok_fail, _ = compare_dataframes(
+        gold, sys_missing_ans, order_sensitive=False, answer_columns=["CUSTOMER_NAME", "DOB_DOI"]
+    )
+    assert ok_fail is False
+
+
+@pytest.mark.parametrize(
+    ("gold_sql", "sys_sql", "expected"),
+    [
+        ("SELECT ROUND(AVG(age), 1) FROM customer", "SELECT AVG(age) FROM customer", 0.05),
+        ("SELECT ROUND(1.0 * a / b, 3) FROM customer", "SELECT 1.0 * a / b FROM customer", 0.0005),
+        ("SELECT ROUND(AVG(age), 2) FROM customer", "SELECT ROUND(AVG(age), 1) FROM customer", 0.05),
+        ("SELECT ROUND(AVG(age)) FROM customer", "SELECT AVG(age) FROM customer", 0.5),
+        ("SELECT COUNT(*) FROM customer", "SELECT COUNT(*) FROM customer", 1e-6),
+    ],
+)
+def test_compute_numeric_tolerance_from_round(
+    gold_sql: str, sys_sql: str, expected: float
+) -> None:
+    """(2) Tolerance is half the coarser ROUND unit used by gold or system SQL, else 1e-6."""
+    assert math.isclose(compute_numeric_tolerance(gold_sql, sys_sql), expected, rel_tol=0.0, abs_tol=1e-12)
+
+
+def test_rounding_tolerance_allows_coarser_rounding_diff() -> None:
+    gold_sql = "SELECT CUST_GENDER, ROUND(AVG(age), 1) AS avg_age FROM customer GROUP BY CUST_GENDER"
+    sys_sql = "SELECT CUST_GENDER, AVG(age) AS avg_age FROM customer GROUP BY CUST_GENDER"
+    tol = compute_numeric_tolerance(gold_sql, sys_sql)
+    assert math.isclose(tol, 0.05, abs_tol=1e-12)
+
+    gold_df = pd.DataFrame({"CUST_GENDER": ["F", "M"], "avg_age": [45.2, 46.8]})
+    sys_within = pd.DataFrame({"g": ["M", "F"], "a": [46.84, 45.16]})
+    sys_outside = pd.DataFrame({"g": ["M", "F"], "a": [46.9, 45.2]})
+
+    assert compare_dataframes(gold_df, sys_within, order_sensitive=False, tol=tol)[0] is True
+    assert compare_dataframes(gold_df, sys_outside, order_sensitive=False, tol=tol)[0] is False
+
+
+def test_rescore_uses_cache_only_and_refuses_live_calls(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """(4) --rescore re-scores from LLM cache only and never invokes a live LLM call."""
+    import json
+
+    cfg = load_config()
+    db_path = Path(cfg.db_path)
+    if not db_path.is_absolute():
+        db_path = ROOT / db_path
+
+    questions_path = tmp_path / "questions.jsonl"
+    cache_path = tmp_path / "llm_cache.sqlite"
+    report_path = tmp_path / "report.md"
+    failures_path = tmp_path / "failures.jsonl"
+
+    q1 = {
+        "id": "Q001",
+        "question": "How many total customer profiles do we have on file?",
+        "category": "count",
+        "difficulty": "easy",
+        "gold_sql": "SELECT COUNT(*) AS total_customers FROM customer",
+        "answerable": True,
+        "answer_columns": ["total_customers"],
+        "notes": "",
+        "split": "dev",
+    }
+    q2 = {
+        "id": "Q002",
+        "question": "Uncached question that must not trigger a live call.",
+        "category": "count",
+        "difficulty": "easy",
+        "gold_sql": "SELECT COUNT(*) AS cnt FROM customer",
+        "answerable": True,
+        "answer_columns": ["cnt"],
+        "notes": "",
+        "split": "dev",
+    }
+    questions_path.write_text(json.dumps(q1) + "\n" + json.dumps(q2) + "\n", encoding="utf-8")
+
+    # Pre-populate cache with Q1 only.
+    schema_text = get_schema_text(db_path)
+    glossary_text = load_glossary() if cfg.glossary_enabled else None
+    user_prompt = build_sql_generator_user_prompt(
+        question=q1["question"],
+        schema_text=schema_text,
+        glossary_text=glossary_text,
+    )
+    cache = DiskLLMCache(cache_path)
+    try:
+        key = DiskLLMCache.make_key(
+            cfg.llm_provider, cfg.llm_model, SQL_GENERATOR_SYSTEM_PROMPT, user_prompt
+        )
+        cache.set(key, cfg.llm_provider, cfg.llm_model, "SELECT COUNT(*) AS n FROM customer")
+    finally:
+        cache.close()
+
+    def forbid_live_llm(*args, **kwargs):
+        pytest.fail("Live LLM must never be called in --rescore mode")
+
+    monkeypatch.setattr(llm_client_mod, "generate", forbid_live_llm)
+
+    rc = run_bank_eval.main(
+        [
+            "--rescore",
+            "--questions-path",
+            str(questions_path),
+            "--llm-cache-path",
+            str(cache_path),
+            "--report-path",
+            str(report_path),
+            "--failures-path",
+            str(failures_path),
+        ]
+    )
+    assert rc == 0
+    report_text = report_path.read_text(encoding="utf-8")
+    assert "**1/1 (100.00%)**" in report_text
+    assert "live=`0`" in report_text
+    assert "cache_hits=`1`" in report_text
+
+    # Also verify direct patch raises CacheMissInRescoreError on miss.
+    cache2 = DiskLLMCache(cache_path)
+    try:
+        tracker = LLMTracker(cache=cache2, cache_only=True)
+        with patch_llm_generate(tracker):
+            with pytest.raises(CacheMissInRescoreError):
+                llm_client_mod.generate("sys", "not_in_cache", config=cfg)
+        assert tracker.live_calls == 0
+    finally:
+        cache2.close()

@@ -100,6 +100,10 @@ class BudgetExhaustedError(RuntimeError):
     """Raised when the --budget N limit of live LLM calls is reached."""
 
 
+class CacheMissInRescoreError(RuntimeError):
+    """Raised when --rescore encounters a prompt not present in the LLM cache."""
+
+
 class DiskLLMCache:
     """SQLite-backed on-disk cache for LLM replies keyed by provider/model/prompts."""
 
@@ -156,13 +160,20 @@ class DiskLLMCache:
 
 
 class LLMTracker:
-    """Tracks live LLM calls, cache hits, stop reason, and enforces optional --budget."""
+    """Tracks live LLM calls, cache hits, stop reason, and enforces --budget / --rescore."""
 
-    def __init__(self, budget: int | None = None, cache: DiskLLMCache | None = None) -> None:
+    def __init__(
+        self,
+        budget: int | None = None,
+        cache: DiskLLMCache | None = None,
+        cache_only: bool = False,
+    ) -> None:
         self.budget = budget
         self.cache = cache
+        self.cache_only = cache_only
         self.live_calls = 0
         self.cache_hits = 0
+        self.rescore_misses = 0
         self.stopped_reason: str | None = None
 
     @property
@@ -199,6 +210,12 @@ def patch_llm_generate(tracker: LLMTracker) -> Iterator[None]:
             if cached is not None:
                 tracker.cache_hits += 1
                 return cached
+
+        if tracker.cache_only:
+            tracker.rescore_misses += 1
+            raise CacheMissInRescoreError(
+                "Prompt not found in LLM cache; live LLM calls are refused in --rescore mode."
+            )
 
         if tracker.budget is not None and tracker.live_calls >= tracker.budget:
             raise BudgetExhaustedError(
@@ -277,13 +294,80 @@ def _normalize_cell(val: Any) -> Any:
     return str(val).strip()
 
 
+def _extract_round_decimals(sql: str | None) -> list[int]:
+    """Extract decimal-place arguments from all ``ROUND(expr[, d])`` calls in SQL."""
+    if not sql:
+        return []
+    decimals: list[int] = []
+    upper = sql.upper()
+    pos = 0
+    while True:
+        idx = upper.find("ROUND(", pos)
+        if idx == -1:
+            break
+        if idx > 0 and (upper[idx - 1].isalnum() or upper[idx - 1] == "_"):
+            pos = idx + 6
+            continue
+        # Scan balanced parentheses to find top-level comma inside ROUND(...)
+        depth = 0
+        in_single = False
+        in_double = False
+        top_comma_idx: int | None = None
+        end_idx: int | None = None
+        i = idx + 5  # points at '('
+        while i < len(sql):
+            ch = sql[i]
+            if in_single:
+                if ch == "'":
+                    in_single = False
+            elif in_double:
+                if ch == '"':
+                    in_double = False
+            else:
+                if ch == "'":
+                    in_single = True
+                elif ch == '"':
+                    in_double = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end_idx = i
+                        break
+                elif ch == "," and depth == 1:
+                    top_comma_idx = i
+            i += 1
+        if end_idx is None:
+            break
+        if top_comma_idx is None:
+            decimals.append(0)
+        else:
+            arg_str = sql[top_comma_idx + 1 : end_idx].strip()
+            try:
+                decimals.append(int(arg_str))
+            except ValueError:
+                pass
+        pos = idx + 6
+    return decimals
+
+
+def compute_numeric_tolerance(gold_sql: str | None, system_sql: str | None) -> float:
+    """Return half of the coarser ROUND unit used by gold or system SQL, else 1e-6."""
+    decimals = _extract_round_decimals(gold_sql) + _extract_round_decimals(system_sql)
+    if not decimals:
+        return NUMERIC_TOL
+    coarsest_d = min(decimals)
+    return 0.5 * (10.0 ** (-coarsest_d))
+
+
 def _cells_equal(a: Any, b: Any, tol: float = NUMERIC_TOL) -> bool:
     if a is None and b is None:
         return True
     if a is None or b is None:
         return False
     if isinstance(a, float) and isinstance(b, float):
-        return math.isclose(a, b, rel_tol=0.0, abs_tol=tol)
+        return abs(a - b) <= tol + 1e-12
     return a == b
 
 
@@ -391,13 +475,20 @@ def compare_dataframes(
     sys_df: pd.DataFrame,
     order_sensitive: bool,
     tol: float = NUMERIC_TOL,
+    answer_columns: list[str] | None = None,
 ) -> tuple[bool, str]:
     """Compare two DataFrames ignoring column aliases, with numeric tolerance.
 
-    Column matching is lenient: passes if every gold column's values appear as
-    some distinct column of the system result with the same rows (extra system
-    columns are allowed).
+    When ``answer_columns`` is provided, only those gold columns are required to
+    appear as distinct columns of the system result with the same rows (extra
+    system columns are allowed; missing non-answer gold columns are allowed).
     """
+    if answer_columns:
+        missing_ans = [c for c in answer_columns if c not in gold_df.columns]
+        if missing_ans:
+            return False, f"Gold DataFrame missing declared answer_columns: {missing_ans}"
+        gold_df = gold_df[answer_columns]
+
     n_rows_gold, n_cols_gold = gold_df.shape
     n_rows_sys, n_cols_sys = sys_df.shape
 
@@ -626,6 +717,7 @@ def evaluate_single_turn(
         split = str(rec["split"])
         answerable = bool(rec["answerable"])
         gold_sql = rec.get("gold_sql")
+        answer_columns = rec.get("answer_columns")
         notes = str(rec.get("notes") or "")
 
         if idx > 0 and delay > 0:
@@ -639,6 +731,9 @@ def evaluate_single_turn(
                 question=question,
                 config=cfg,
             )
+        except CacheMissInRescoreError:
+            print(f"[{idx + 1}/{len(questions)}] {qid} -> SKIP (cache miss in --rescore mode)")
+            continue
         except BudgetExhaustedError:
             tracker.stopped_reason = "budget"
             print(f"[BUDGET] Stopped at {qid} after {tracker.live_calls} live LLM calls.")
@@ -694,8 +789,13 @@ def evaluate_single_turn(
                         diff_reason = sys_error
                     else:
                         order_sensitive = _has_order_by_with_limit(gold_sql)
+                        tol = compute_numeric_tolerance(gold_sql, sys_sql)
                         passed, diff_reason = compare_dataframes(
-                            gold_df, sys_df, order_sensitive=order_sensitive
+                            gold_df,
+                            sys_df,
+                            order_sensitive=order_sensitive,
+                            tol=tol,
+                            answer_columns=answer_columns,
                         )
 
             if not passed:
@@ -773,6 +873,7 @@ def evaluate_conversations(
             ftype = str(turn["followup_type"])
             gold_sql = turn.get("gold_sql")
             gold_op = turn.get("gold_result_op")
+            answer_columns = turn.get("answer_columns")
             notes = str(turn.get("notes") or "")
 
             calls_before = tracker.total_calls
@@ -816,10 +917,13 @@ def evaluate_conversations(
                             sys_last_question = question
                             sys_last_sql = sys_sql
                             sys_last_df = sys_df
+                            tol = compute_numeric_tolerance(gold_sql, sys_sql)
                             passed, diff_reason = compare_dataframes(
                                 gold_df,
                                 sys_df,
                                 order_sensitive=_has_order_by_with_limit(gold_sql),
+                                tol=tol,
+                                answer_columns=answer_columns,
                             )
                         except Exception as exc:
                             passed = False
@@ -865,7 +969,11 @@ def evaluate_conversations(
                                     op.get("op") in {"sort", "limit"} for op in (gold_op or [])
                                 )
                                 passed, diff_reason = compare_dataframes(
-                                    gold_df, transformed_df, order_sensitive=order_sensitive
+                                    gold_df,
+                                    transformed_df,
+                                    order_sensitive=order_sensitive,
+                                    tol=compute_numeric_tolerance(sys_last_sql, sys_last_sql),
+                                    answer_columns=answer_columns,
                                 )
                             except Exception as exc:
                                 passed = False
@@ -883,6 +991,9 @@ def evaluate_conversations(
                         passed = False
                         diff_reason = "No prior non-empty DataFrame for explain_result"
                         coverage = "none"
+            except CacheMissInRescoreError:
+                print(f"[{c_idx + 1}/{len(conversations)}] {tid} -> SKIP (cache miss in --rescore mode)")
+                break
             except BudgetExhaustedError:
                 tracker.stopped_reason = "budget"
                 print(f"[BUDGET] Stopped at {tid} after {tracker.live_calls} live LLM calls.")
@@ -1103,6 +1214,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Enable on-disk LLM reply cache keyed by provider, model, system prompt, and user prompt.",
     )
+    parser.add_argument(
+        "--rescore",
+        action="store_true",
+        help="Re-score using the on-disk LLM cache only and refuse any live LLM call.",
+    )
     parser.add_argument("--questions-path", type=Path, default=DEFAULT_QUESTIONS_PATH)
     parser.add_argument("--conversations-path", type=Path, default=DEFAULT_CONVERSATIONS_PATH)
     parser.add_argument("--report-path", type=Path, default=DEFAULT_REPORT_PATH)
@@ -1135,9 +1251,10 @@ def main(argv: list[str] | None = None) -> int:
         is_conversations=args.conversations,
     )
 
+    use_cache = bool(args.llm_cache or args.rescore)
     estimate_str = format_call_estimate(items, is_conversations=args.conversations)
     budget_note = f" | budget={args.budget}" if args.budget is not None else ""
-    cache_note = "enabled" if args.llm_cache else "disabled"
+    cache_note = "rescore (cache-only)" if args.rescore else ("enabled" if use_cache else "disabled")
 
     print(estimate_str)
     print(
@@ -1153,8 +1270,8 @@ def main(argv: list[str] | None = None) -> int:
     if not db_path.is_absolute():
         db_path = ROOT / db_path
 
-    llm_cache = DiskLLMCache(args.llm_cache_path) if args.llm_cache else None
-    tracker = LLMTracker(budget=args.budget, cache=llm_cache)
+    llm_cache = DiskLLMCache(args.llm_cache_path) if use_cache else None
+    tracker = LLMTracker(budget=args.budget, cache=llm_cache, cache_only=args.rescore)
 
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
