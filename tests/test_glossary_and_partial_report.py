@@ -48,6 +48,31 @@ def test_sql_generator_prompt_contains_glossary_by_default(
     assert "SUBSTR(COM_AREA_PINCODE, 1, 3)" in prompt
 
 
+def test_sql_generator_prompt_contains_tenure_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, str] = {}
+
+    def fake_generate(system_prompt: str, user_prompt: str, **kwargs) -> str:
+        captured["user_prompt"] = user_prompt
+        return "SELECT AVG((strftime('%Y','now') - strftime('%Y',CUSTOMER_CREATION_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',CUSTOMER_CREATION_DATE))) FROM customer"
+
+    monkeypatch.setattr(sql_gen_mod, "generate", fake_generate)
+
+    cfg = replace(load_config(), glossary_enabled=True)
+    sql_gen_mod.generate_sql(
+        question="What is the average customer tenure in years?",
+        schema_text="Table: customer\nColumns:\n  - CUSTOMER_CREATION_DATE (TEXT)",
+        config=cfg,
+    )
+    prompt = captured["user_prompt"]
+    assert "(strftime('%Y','now') - strftime('%Y',CUSTOMER_CREATION_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',CUSTOMER_CREATION_DATE))" in prompt
+    assert "with the bank for" in prompt
+    assert "customer since" in prompt
+    assert "how long ago joined" in prompt
+    assert "only when the question says at opening or at onboarding" in prompt
+
+
 def test_glossary_toggle_omits_glossary_and_changes_cache_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -13,7 +13,8 @@ Use these exact SQL mappings when translating bank-analyst questions against the
 | **individual** / retail / personal customer | `CUST_GENDER <> 'O'` | Equivalently `CUST_GENDER IN ('M', 'F', 'T')`. |
 | **male** / **female** / **transgender** | `CUST_GENDER = 'M'` / `'F'` / `'T'` | Allowed individual gender codes from data dictionary. |
 | **age in completed years** (as of today) | `(strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))` | Exact completed years from `DOB_DOI` (Date of Birth for individuals, Date of Incorporation for non-individuals). |
-| **age at onboarding** (completed years at creation) | `(strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))` | Completed years elapsed between `DOB_DOI` and `CUSTOMER_CREATION_DATE`. |
+| **age at onboarding** | `(strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))` | Completed years between `DOB_DOI` and `CUSTOMER_CREATION_DATE` (only when the question says at opening or at onboarding). |
+| **tenure** / with the bank for / customer since / how long ago joined | `(strftime('%Y','now') - strftime('%Y',CUSTOMER_CREATION_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',CUSTOMER_CREATION_DATE))` | Completed years since `CUSTOMER_CREATION_DATE`. |
 | **percentage** / share / proportion | `ROUND(100.0 * part / total, 2)` | Always use the denominator stated by the question (e.g. all customers, individuals only, or within each group). |
 | **recent** or **new customers** | `CUSTOMER_CREATION_DATE >= date('now', '-12 months')` | Created in the last 12 months unless the question states a different period. |
 | **pincode prefix** | `SUBSTR(COM_AREA_PINCODE, 1, 3)` | First 3 digits of `COM_AREA_PINCODE` unless another length (e.g. 1-digit region or 2-digit zone) is explicitly stated. |
