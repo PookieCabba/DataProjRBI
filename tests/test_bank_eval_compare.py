@@ -637,3 +637,42 @@ def test_gold_sql_alternatives_passes_long_or_wide_and_rejects_wrong() -> None:
         assert ok_wrong is False
     finally:
         con.close()
+
+
+def test_bucket_label_scoring_same_counts_different_labels_passes_and_different_counts_fails() -> None:
+    """CASE-label bucket queries compare numeric columns as a multiset; labels do not decide pass/fail."""
+    gold_df = pd.DataFrame(
+        {
+            "tenure_bucket": ["<2 years", "2-5 years", "5-10 years", "10+ years"],
+            "customer_count": [150, 200, 300, 350],
+        }
+    )
+    # Same counts, completely different bucket labels and row order -> PASS.
+    sys_diff_labels = pd.DataFrame(
+        {
+            "bucket": ["Over 10 yrs", "Under 2 yrs", "5 to 10 yrs", "2 to 5 yrs"],
+            "cnt": [350, 150, 300, 200],
+        }
+    )
+    ok_pass, reason = compare_dataframes(
+        gold_df,
+        sys_diff_labels,
+        order_sensitive=False,
+        answer_columns=["customer_count"],
+    )
+    assert ok_pass, reason
+
+    # Different counts (even with identical labels) -> FAIL.
+    sys_diff_counts = pd.DataFrame(
+        {
+            "tenure_bucket": ["<2 years", "2-5 years", "5-10 years", "10+ years"],
+            "customer_count": [151, 199, 300, 350],
+        }
+    )
+    ok_fail, _ = compare_dataframes(
+        gold_df,
+        sys_diff_counts,
+        order_sensitive=False,
+        answer_columns=["customer_count"],
+    )
+    assert ok_fail is False
