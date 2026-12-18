@@ -78,10 +78,12 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/bank/questions.jsonl` - 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
+- `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
 - `eval/router_questions.json` - Labeled questions for evaluating chat route classification.
 - `eval/run_answer_eval.py` - Run rag.answerer on eval/rag_questions.json and write eval/answer_report.md for manual review.
 - `eval/run_bank_eval.py` - Evaluate the NL2SQL data pipeline against eval/bank/questions.jsonl or conversations.jsonl.
+- `eval/run_hybrid_eval.py` - Evaluate the hybrid ('both' route) pipeline against eval/hybrid_questions.json.
 - `eval/run_retrieval_eval.py` - Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls).
 - `eval/run_router_eval.py` - Evaluate chat.router accuracy per route on eval/router_questions.json.
 - `eval/stress/*.csv` - Generated stress-test CSV reports (18 files)
@@ -219,6 +221,7 @@ Pytest unit and integration test suite.
 - `tests/test_error_handling.py` - Mocked unit tests for LLM error classification, 3s single retry, no history pollution, and 140-char excerpts.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
 - `tests/test_hybrid.py` - Mock-LLM unit and orchestrator tests for Step 2D-1 (chat/hybrid.py and 'both' route).
+- `tests/test_hybrid_eval.py` - Mock-LLM pytest suite for Step 2D-2 (eval/hybrid_questions.json & eval/run_hybrid_eval.py).
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_rag_answerer.py` - Pytest suite for rag.answerer (mocked retrieval and LLM, zero real API calls).

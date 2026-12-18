@@ -1,0 +1,88 @@
+[
+  {
+    "id": "H01",
+    "question": "Under the RBI KYC Directions, which customers were minors when their account was created and are 18 or older now, requiring fresh photographs and KYC updation?",
+    "sub_questions": [
+      "minor at the time of opening account turned major",
+      "periodic updation of KYC minor turned 18"
+    ],
+    "expected_para": "42(3)(v)",
+    "gold_sql": "SELECT UCIC, CUSTOMER_NAME, DOB_DOI, CUSTOMER_CREATION_DATE FROM customer WHERE CUST_GENDER <> 'O' AND ((strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))) < 18 AND ((strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))) >= 18 ORDER BY UCIC ASC",
+    "answer_columns": ["UCIC", "CUSTOMER_NAME"],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(3)(v): customers who were minors at CUSTOMER_CREATION_DATE and are >=18 now."
+  },
+  {
+    "id": "H02",
+    "question": "According to the RBI periodic KYC updation timelines by risk category (high, medium, and low risk), how many customers are overdue for KYC updation in each risk category?",
+    "sub_questions": [
+      "periodic updation of KYC risk category 2 years 8 years 10 years"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT RISK_CATEGORY, COUNT(*) AS overdue_customers FROM customer WHERE (RISK_CATEGORY = 'H' AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 2) OR (RISK_CATEGORY = 'M' AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 8) OR (RISK_CATEGORY = 'L' AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 10) GROUP BY RISK_CATEGORY ORDER BY RISK_CATEGORY ASC",
+    "answer_columns": ["RISK_CATEGORY", "overdue_customers"],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): overdue periodic KYC updation counts grouped by RISK_CATEGORY (H>=2y, M>=8y, L>=10y)."
+  },
+  {
+    "id": "H03",
+    "question": "Under the RBI periodic KYC updation rules, which 5 pincodes have the most overdue high-risk customers?",
+    "sub_questions": [
+      "periodic updation of KYC high risk 2 years"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT COM_AREA_PINCODE, COUNT(*) AS overdue_high_risk_customers FROM customer WHERE RISK_CATEGORY = 'H' AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 2 GROUP BY COM_AREA_PINCODE ORDER BY overdue_high_risk_customers DESC, COM_AREA_PINCODE ASC LIMIT 5",
+    "answer_columns": ["COM_AREA_PINCODE", "overdue_high_risk_customers"],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): top 5 COM_AREA_PINCODE values by overdue high-risk (>=2 years) customer count."
+  },
+  {
+    "id": "H04",
+    "question": "Under the RBI periodic KYC updation rules, how many low-risk senior citizen customers are overdue for KYC updation?",
+    "sub_questions": [
+      "periodic updation of KYC low risk 10 years"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT COUNT(*) AS overdue_low_risk_seniors FROM customer WHERE RISK_CATEGORY = 'L' AND SENIOR_CITIZEN_FLAG IN ('S', 'SS') AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 10",
+    "answer_columns": ["overdue_low_risk_seniors"],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): overdue low-risk (>=10 years) senior citizens with SENIOR_CITIZEN_FLAG IN ('S', 'SS')."
+  },
+  {
+    "id": "H05",
+    "question": "Check beneficial ownership compliance of our non-individual customers under the RBI KYC Directions.",
+    "sub_questions": [
+      "identification of beneficial owner legal person non-individual"
+    ],
+    "expected_para": "38",
+    "gold_sql": null,
+    "answer_columns": null,
+    "expect_assumptions": true,
+    "expect_missing_data": true,
+    "expect_no_invented_numbers": true,
+    "notes": "Para 38: customer table has no beneficial ownership records; expect non-empty missing_data and no invented compliance numbers."
+  },
+  {
+    "id": "H06",
+    "question": "How many customers have a credit score below 600?",
+    "sub_questions": [
+      "credit score KYC customer due diligence"
+    ],
+    "expected_para": null,
+    "gold_sql": null,
+    "answer_columns": null,
+    "expect_assumptions": false,
+    "expect_missing_data": true,
+    "expect_no_invented_numbers": true,
+    "notes": "No credit score column exists in customer; system must report missing_data / unavailable column and not invent numbers."
+  }
+]
+

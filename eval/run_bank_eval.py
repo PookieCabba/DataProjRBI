@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import chat.hybrid as hybrid_mod
 import chat.orchestrator as orchestrator_mod
 import chat.router as router_mod
 from config import Config, load_config
@@ -78,6 +79,7 @@ _LLM_PATCH_MODULES = (
     explainer_mod,
     charts_mod,
     orchestrator_mod,
+    hybrid_mod,
     router_mod,
     rag_answerer_mod,
 )

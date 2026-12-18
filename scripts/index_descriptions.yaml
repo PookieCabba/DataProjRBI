@@ -32,6 +32,7 @@ files:
   # Evaluation datasets & caches
   eval/rag_questions.json: Evaluation benchmark questions and expected citations for circular RAG.
   eval/router_questions.json: Labeled questions for evaluating chat route classification.
+  eval/hybrid_questions.json: Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
   eval/bank/questions.jsonl: 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
   eval/bank/conversations.jsonl: 60 three-turn analyst follow-up conversations with gold SQL and result ops.
   eval/bank/llm_cache.sqlite: On-disk SQLite cache of LLM replies used by run_bank_eval.py.
