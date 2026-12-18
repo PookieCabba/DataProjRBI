@@ -25,8 +25,11 @@ def _clean_sql_output(raw_output: str) -> str:
     if cleaned.upper() == "CANNOT_ANSWER":
         return "CANNOT_ANSWER"
 
-    # Keep only the first SQL statement if trailing text or multiple statements exist.
+    # Preserve multi-statement output so validate_sql explicitly rejects it;
+    # strip a trailing semicolon only for a single statement.
     statements = [stmt.strip() for stmt in sqlparse.split(cleaned) if stmt.strip()]
+    if len(statements) > 1:
+        return cleaned
     first = statements[0] if statements else cleaned
     return first.rstrip(";").strip()
 

@@ -3,7 +3,9 @@
 from collections import defaultdict, deque
 from datetime import date, datetime
 import json
+import logging
 import math
+import re
 import threading
 import time
 from typing import Any
@@ -24,6 +26,15 @@ MAX_REQUEST_BYTES = 16_384
 RATE_LIMIT_MAX_REQUESTS = 30
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 
+logger = logging.getLogger(__name__)
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitize_text_input(value: str) -> str:
+    """Strip ASCII control characters (preserving tabs/newlines) and outer whitespace."""
+    return _CONTROL_CHARS_RE.sub("", value).strip()
+
+
 _rate_lock = threading.Lock()
 _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
@@ -35,6 +46,16 @@ def reset_rate_limits() -> None:
 
 
 app = FastAPI(title="nl2sql API")
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Never expose Python stack traces or internal exception details to API clients."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+    )
 
 
 @app.middleware("http")
@@ -84,9 +105,10 @@ class AskRequest(BaseModel):
     @field_validator("question")
     @classmethod
     def _must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        cleaned = sanitize_text_input(value)
+        if not cleaned:
             raise ValueError("Question must not be empty.")
-        return value.strip()
+        return cleaned
 
 
 class ChatRequest(BaseModel):
@@ -98,9 +120,10 @@ class ChatRequest(BaseModel):
     @field_validator("session_id", "message")
     @classmethod
     def _must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        cleaned = sanitize_text_input(value)
+        if not cleaned:
             raise ValueError("Field must not be empty.")
-        return value.strip()
+        return cleaned
 
 
 class ResetChatRequest(BaseModel):
@@ -111,9 +134,10 @@ class ResetChatRequest(BaseModel):
     @field_validator("session_id")
     @classmethod
     def _must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
+        cleaned = sanitize_text_input(value)
+        if not cleaned:
             raise ValueError("session_id must not be empty.")
-        return value.strip()
+        return cleaned
 
 
 def _to_json_value(value: Any) -> Any:

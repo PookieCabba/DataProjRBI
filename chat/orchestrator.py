@@ -41,6 +41,7 @@ _last_related_sections: dict[str, list[dict[str, str]]] = {}
 DISCLAIMER = "AI-generated; verify against the source Directions"
 MAX_MESSAGE_CHARS = 500
 MAX_EXCERPT_CHARS = 300
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _SMALLTALK_REPLY = (
     "Hello! I can help you with questions about the RBI KYC Directions 2025 "
@@ -665,11 +666,11 @@ def handle(
     config: Config | None = None,
 ) -> ChatResponse:
     """Validate input, route the question, execute the target handler, and save turn."""
-    cleaned_sid = session_id.strip()
+    cleaned_sid = _CONTROL_CHARS_RE.sub("", session_id).strip()
     if not cleaned_sid:
         raise ValueError("session_id must not be empty.")
 
-    cleaned_msg = message.strip()
+    cleaned_msg = _CONTROL_CHARS_RE.sub("", message).strip()
     if not cleaned_msg or len(cleaned_msg) > MAX_MESSAGE_CHARS:
         raise ValueError(f"message must be between 1 and {MAX_MESSAGE_CHARS} characters.")
 
