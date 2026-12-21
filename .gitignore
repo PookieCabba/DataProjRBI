@@ -13,3 +13,4 @@ frontend/dist/
 frontend/.angular/
 
 eval/bank/llm_cache.sqlite
+eval/hybrid_llm_cache.sqlite

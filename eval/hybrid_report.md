@@ -1,0 +1,98 @@
+# Hybrid Evaluation Report
+
+- **Passed:** 0/2
+- **LLM calls:** 0 live, 6 cache hits
+
+## H01 — FAIL
+
+- **Question:** Under the RBI KYC Directions, which customers were minors when their account was created and are 18 or older now, requiring fresh photographs and KYC updation?
+- **Generated `data_question`:** How many customers have a CUSTOMER_CREATION_DATE that is earlier than their 18th birthday (i.e., DATE_ADD(DOB_DOI, INTERVAL 18 YEAR)) and whose current age (based on DOB_DOI) is 18 years or older?
+- **Coverage:** `partial`
+- **Row counts:** gold=131 | system=1
+- **Failure reason:** data: Row count mismatch: gold=131, system=1
+
+**Gold SQL:**
+```sql
+SELECT UCIC, CUSTOMER_NAME, DOB_DOI, CUSTOMER_CREATION_DATE FROM customer WHERE CUST_GENDER <> 'O' AND ((strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))) < 18 AND ((strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))) >= 18 ORDER BY UCIC ASC
+```
+
+**System SQL:**
+```sql
+SELECT COUNT(*) AS count
+FROM customer
+WHERE CUSTOMER_CREATION_DATE < date(DOB_DOI, '+18 years')
+  AND ((strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))) >= 18
+```
+
+**Gold first 3 rows:**
+```json
+[
+  {
+    "UCIC": "UC000007",
+    "CUSTOMER_NAME": "Saumya Mall",
+    "DOB_DOI": "1979-12-04",
+    "CUSTOMER_CREATION_DATE": "1990-05-14"
+  },
+  {
+    "UCIC": "UC000013",
+    "CUSTOMER_NAME": "Tripti Yadav",
+    "DOB_DOI": "2000-11-04",
+    "CUSTOMER_CREATION_DATE": "2014-05-26"
+  },
+  {
+    "UCIC": "UC000022",
+    "CUSTOMER_NAME": "Nihal Shere",
+    "DOB_DOI": "2007-04-19",
+    "CUSTOMER_CREATION_DATE": "2014-08-27"
+  }
+]
+```
+
+**System first 3 rows:**
+```json
+[
+  {
+    "count": 148
+  }
+]
+```
+
+## H04 — FAIL
+
+- **Question:** Under the RBI periodic KYC updation rules, how many low-risk senior citizen customers are overdue for KYC updation?
+- **Generated `data_question`:** How many customers have RISK_CATEGORY = 'L', SENIOR_CITIZEN_FLAG in ('S','SS'), and LAST_KYC_UPDATE_DATE (or if null, CUSTOMER_CREATION_DATE) earlier than 2026-06-30?
+- **Coverage:** `full`
+- **Row counts:** gold=1 | system=1
+- **Failure reason:** data: Unmatched gold column 0 (no system column with matching values)
+
+**Gold SQL:**
+```sql
+SELECT COUNT(*) AS overdue_low_risk_seniors FROM customer WHERE RISK_CATEGORY = 'L' AND SENIOR_CITIZEN_FLAG IN ('S', 'SS') AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 10
+```
+
+**System SQL:**
+```sql
+SELECT COUNT(*) AS customer_count
+FROM customer
+WHERE RISK_CATEGORY = 'L'
+  AND SENIOR_CITIZEN_FLAG IN ('S', 'SS')
+  AND COALESCE(LAST_KYC_UPDATE_DATE, CUSTOMER_CREATION_DATE) < '2026-06-30'
+```
+
+**Gold first 3 rows:**
+```json
+[
+  {
+    "overdue_low_risk_seniors": 37
+  }
+]
+```
+
+**System first 3 rows:**
+```json
+[
+  {
+    "customer_count": 174
+  }
+]
+```

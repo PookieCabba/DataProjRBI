@@ -233,11 +233,13 @@ def _install_mock_hybrid_env(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, 
 
 def test_run_hybrid_eval_all_six_pass_and_prints_estimate(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """run_hybrid_eval prints call estimate before running and PASS for all 6 questions."""
+    """run_hybrid_eval prints call estimate, PASS for all 6 questions, and writes report."""
     _install_mock_hybrid_env(monkeypatch)
-    rc = run_hybrid_eval.main([])
+    report_path = tmp_path / "hybrid_report.md"
+    rc = run_hybrid_eval.main(["--report", str(report_path)])
     out = capsys.readouterr().out
 
     assert rc == 0
@@ -245,6 +247,44 @@ def test_run_hybrid_eval_all_six_pass_and_prints_estimate(
     for qid in ("H01", "H02", "H03", "H04", "H05", "H06"):
         assert f"[PASS] {qid}" in out
     assert "Summary: 6/6 passed" in out
+
+    report_text = report_path.read_text(encoding="utf-8")
+    for qid in ("H01", "H02", "H03", "H04", "H05", "H06"):
+        assert f"## {qid} — PASS" in report_text
+    assert "**Question:**" in report_text
+    assert "**Generated `data_question`:**" in report_text
+    assert "**Gold SQL:**" in report_text
+    assert "**System SQL:**" in report_text
+    assert "**Row counts:** gold=131 | system=131" in report_text
+    assert "**Gold first 3 rows:**" in report_text
+    assert "**System first 3 rows:**" in report_text
+    assert "**Failure reason:** None" in report_text
+
+
+def test_run_hybrid_eval_ids_filter_and_failure_report(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--ids selects specific questions and write_hybrid_report records failure reasons."""
+    _install_mock_hybrid_env(monkeypatch)
+    report_path = tmp_path / "ids_report.md"
+
+    rc = run_hybrid_eval.main(["--ids", "h01,H05", "--report", str(report_path)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "[PASS] H01" in out
+    assert "[PASS] H05" in out
+    assert "H02" not in out
+    assert "H06" not in out
+
+    report_text = report_path.read_text(encoding="utf-8")
+    assert "## H01 — PASS" in report_text
+    assert "## H05 — PASS" in report_text
+    assert "## H02" not in report_text
+
+    with pytest.raises(ValueError, match="Unknown --ids"):
+        run_hybrid_eval.main(["--ids", "H99", "--report", str(report_path)])
 
 
 def test_run_hybrid_eval_limit_and_llm_cache(
@@ -255,8 +295,11 @@ def test_run_hybrid_eval_limit_and_llm_cache(
     """--limit restricts question count and --llm-cache serves repeat runs with 0 live calls."""
     _install_mock_hybrid_env(monkeypatch)
     cache_path = tmp_path / "hybrid_cache.sqlite"
+    report_path = tmp_path / "limit_report.md"
 
-    rc1 = run_hybrid_eval.main(["--limit", "2", "--llm-cache", str(cache_path)])
+    rc1 = run_hybrid_eval.main(
+        ["--limit", "2", "--llm-cache", str(cache_path), "--report", str(report_path)]
+    )
     out1 = capsys.readouterr().out
     assert rc1 == 0
     assert "Estimated LLM calls before running 2 hybrid question(s):" in out1
@@ -266,7 +309,9 @@ def test_run_hybrid_eval_limit_and_llm_cache(
     assert "Summary: 2/2 passed" in out1
     assert "0 cache hits" in out1
 
-    rc2 = run_hybrid_eval.main(["--limit", "2", "--llm-cache", str(cache_path)])
+    rc2 = run_hybrid_eval.main(
+        ["--limit", "2", "--llm-cache", str(cache_path), "--report", str(report_path)]
+    )
     out2 = capsys.readouterr().out
     assert rc2 == 0
     assert "0 live," in out2

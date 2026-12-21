@@ -25,11 +25,13 @@ from config import Config, load_config
 from eval.run_bank_eval import (
     DiskLLMCache,
     LLMTracker,
+    _exec_readonly_sql,
     compare_sql_results,
     patch_llm_generate,
 )
 
 DEFAULT_HYBRID_QUESTIONS_PATH = ROOT / "eval" / "hybrid_questions.json"
+DEFAULT_HYBRID_REPORT_PATH = ROOT / "eval" / "hybrid_report.md"
 
 _NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?%?")
 _DATA_SECTION_RE = re.compile(
@@ -112,6 +114,31 @@ def _has_invented_numbers_in_data_section(answer: str, question: str) -> list[st
     return [num for num in found if num not in question_nums]
 
 
+def _preview_rows(df: Any, limit: int = 3) -> list[dict[str, Any]]:
+    """Return the first ``limit`` rows of a DataFrame as JSON-friendly dicts."""
+    if df is None or getattr(df, "empty", True):
+        return []
+    return df.head(limit).to_dict(orient="records")
+
+
+def _filter_by_ids(
+    items: list[dict[str, Any]],
+    ids_arg: str | None,
+) -> list[dict[str, Any]]:
+    """Filter ``items`` by a comma-separated list of IDs (case-insensitive)."""
+    if not ids_arg or not ids_arg.strip():
+        return items
+    wanted = [tok.strip().upper() for tok in ids_arg.split(",") if tok.strip()]
+    if not wanted:
+        return items
+    available = {str(it["id"]).upper() for it in items}
+    unknown = [qid for qid in wanted if qid not in available]
+    if unknown:
+        raise ValueError(f"Unknown --ids: {unknown}. Available: {sorted(available)}")
+    wanted_set = set(wanted)
+    return [it for it in items if str(it["id"]).upper() in wanted_set]
+
+
 def evaluate_hybrid_question(
     item: dict[str, Any],
     res: HybridResult,
@@ -126,6 +153,18 @@ def evaluate_hybrid_question(
     expect_no_invented = bool(item.get("expect_no_invented_numbers", False))
 
     reasons: list[str] = []
+
+    gold_row_count: int | None = None
+    gold_preview_rows: list[dict[str, Any]] = []
+    if gold_sql:
+        gold_df = _exec_readonly_sql(con, gold_sql)
+        gold_row_count = len(gold_df)
+        gold_preview_rows = _preview_rows(gold_df, limit=3)
+
+    system_row_count: int | None = (
+        len(res.dataframe) if (res.sql and not res.error) else (0 if res.dataframe is not None else None)
+    )
+    system_preview_rows = _preview_rows(res.dataframe, limit=3)
 
     # 1. Data result check (reusing run_bank_eval.compare_sql_results for SQL-backed questions).
     if gold_sql:
@@ -191,10 +230,19 @@ def evaluate_hybrid_question(
         reasons.append(f"missing_data: {missing_data_detail}")
 
     passed = data_ok and citation_ok and assumptions_ok and missing_data_ok
+    failure_reason = "" if passed else "; ".join(reasons)
     return {
         "id": qid,
         "question": item["question"],
+        "data_question": res.data_question,
+        "gold_sql": gold_sql,
+        "sql": res.sql,
+        "gold_row_count": gold_row_count,
+        "gold_preview_rows": gold_preview_rows,
+        "system_row_count": system_row_count,
+        "system_preview_rows": system_preview_rows,
         "passed": passed,
+        "failure_reason": failure_reason,
         "coverage": res.coverage,
         "data_ok": data_ok,
         "data_detail": data_detail,
@@ -205,11 +253,70 @@ def evaluate_hybrid_question(
         "missing_data_ok": missing_data_ok,
         "missing_data_detail": missing_data_detail,
         "reasons": reasons,
-        "sql": res.sql,
         "citations": res.citations,
         "assumptions": res.assumptions,
         "missing_data": res.missing_data,
     }
+
+
+def _format_rows_block(rows: list[dict[str, Any]]) -> str:
+    """Format up to 3 preview row dicts as a fenced JSON block (or '(none)')."""
+    if not rows:
+        return "_(none)_"
+    return "```json\n" + json.dumps(rows, indent=2, default=str) + "\n```"
+
+
+def write_hybrid_report(
+    report_path: Path,
+    results: list[dict[str, Any]],
+    tracker: LLMTracker,
+) -> None:
+    """Write a per-question Markdown report to ``report_path``."""
+    passed_count = sum(1 for rec in results if rec["passed"])
+    lines: list[str] = [
+        "# Hybrid Evaluation Report",
+        "",
+        f"- **Passed:** {passed_count}/{len(results)}",
+        f"- **LLM calls:** {tracker.live_calls} live, {tracker.cache_hits} cache hits",
+        "",
+    ]
+
+    for rec in results:
+        status = "PASS" if rec["passed"] else "FAIL"
+        gold_sql = rec.get("gold_sql")
+        sys_sql = rec.get("sql")
+        data_q = rec.get("data_question")
+        gold_rc = rec.get("gold_row_count")
+        sys_rc = rec.get("system_row_count")
+        failure_reason = rec.get("failure_reason") or "None"
+
+        lines.extend(
+            [
+                f"## {rec['id']} — {status}",
+                "",
+                f"- **Question:** {rec['question']}",
+                f"- **Generated `data_question`:** {data_q if data_q else '_(none)_'}",
+                f"- **Coverage:** `{rec['coverage']}`",
+                f"- **Row counts:** gold={gold_rc if gold_rc is not None else 'N/A'} | system={sys_rc if sys_rc is not None else 'N/A'}",
+                f"- **Failure reason:** {failure_reason}",
+                "",
+                "**Gold SQL:**",
+                f"```sql\n{gold_sql}\n```" if gold_sql else "_(none)_",
+                "",
+                "**System SQL:**",
+                f"```sql\n{sys_sql}\n```" if sys_sql else "_(none)_",
+                "",
+                "**Gold first 3 rows:**",
+                _format_rows_block(list(rec.get("gold_preview_rows") or [])),
+                "",
+                "**System first 3 rows:**",
+                _format_rows_block(list(rec.get("system_preview_rows") or [])),
+                "",
+            ]
+        )
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def evaluate_hybrid_bank(
@@ -261,6 +368,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="SQLite DB path (defaults to config.db_path)",
     )
     parser.add_argument(
+        "--ids",
+        type=str,
+        default=None,
+        help="Comma-separated question IDs to run (e.g. H01,H03)",
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -271,6 +384,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="Optional SQLite disk cache path for LLM responses",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=DEFAULT_HYBRID_REPORT_PATH,
+        help="Output Markdown report path (defaults to eval/hybrid_report.md)",
     )
     return parser.parse_args(argv)
 
@@ -283,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         db_path = ROOT / db_path
 
     items = load_hybrid_questions(args.questions)
+    items = _filter_by_ids(items, args.ids)
     if args.limit is not None:
         if args.limit <= 0:
             raise ValueError("--limit must be a positive integer")
@@ -295,6 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         config=cfg,
         llm_cache_path=args.llm_cache,
     )
+    write_hybrid_report(args.report, results, tracker)
 
     passed_count = 0
     for rec in results:
@@ -310,7 +431,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"\nSummary: {passed_count}/{len(results)} passed | "
-        f"LLM calls: {tracker.live_calls} live, {tracker.cache_hits} cache hits"
+        f"LLM calls: {tracker.live_calls} live, {tracker.cache_hits} cache hits | "
+        f"Report: {args.report}"
     )
     return 0 if passed_count == len(results) else 1
 
