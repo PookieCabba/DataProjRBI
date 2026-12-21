@@ -12,6 +12,8 @@ related:
   - topics/risk-categorisation-of-customers.md
   - topics/periodic-kyc-updation.md
   - topics/tipping-off-and-str-escalation.md
+  - topics/fiu-ind-reporting-and-alert-systems.md
+  - topics/highly-suspicious-accounts-debit-hold-sop.md
 updated: 2026-12-21
 ---
 

@@ -158,3 +158,43 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] ingest | Chapter II – General (Source Summary)
 
 - Created [sources/chapter-ii-general.md](sources/chapter-ii-general.md) from `Para 6`–`Para 15` (pp. 17–20), linked `data/definitions.md` across existing topic pages using defined terms, and updated `wiki/index.md`.
+
+## [2026-12-21] ingest | Record Management and NPO DARPAN Registration
+
+- Created [topics/record-management-and-npo-darpan.md](topics/record-management-and-npo-darpan.md) from `Para 50(1)`–`Para 50(7)` and `Para 51` (pp. 53–54).
+
+## [2026-12-21] ingest | FIU-IND Reporting Requirements and Alert Software
+
+- Created [topics/fiu-ind-reporting-and-alert-systems.md](topics/fiu-ind-reporting-and-alert-systems.md) from `Para 52`–`Para 55` (pp. 55–56).
+
+## [2026-12-21] ingest | Sanctions Screening, UAPA, WMD Act, and FATF High-Risk Jurisdictions
+
+- Created [topics/sanctions-screening-uapa-wmd-fatf.md](topics/sanctions-screening-uapa-wmd-fatf.md) from `Para 56(1)`–`Para 62` (pp. 56–59).
+
+## [2026-12-21] ingest | CKYCR Uploading, Updates, and Record Retrieval
+
+- Created [topics/ckycr-uploading-and-retrieval.md](topics/ckycr-uploading-and-retrieval.md) from `Para 65(1)`–`Para 65(10)` (pp. 60–63).
+
+## [2026-12-21] ingest | Highly Suspicious Accounts and Debit Hold SOP
+
+- Created [topics/highly-suspicious-accounts-debit-hold-sop.md](topics/highly-suspicious-accounts-debit-hold-sop.md) from `Para 68(1)`–`Para 68(9)` (pp. 64–66).
+
+## [2026-12-21] ingest | Correspondent Banking and Wire Transfer Controls
+
+- Created [topics/correspondent-banking-and-wire-transfers.md](topics/correspondent-banking-and-wire-transfers.md) from `Para 73(1)`–`Para 74(3)` (pp. 66–72).
+
+## [2026-12-21] ingest | Secrecy, FATCA/CRS, Payment Instruments, UCIC, and Staff Controls
+
+- Created [topics/secrecy-fatca-payments-ucic-and-staff-controls.md](topics/secrecy-fatca-payments-ucic-and-staff-controls.md) from `Para 63`–`Para 64`, `Para 66`–`Para 67`, `Para 69`–`Para 72`, and `Para 75`–`Para 79` (pp. 60–74).
+
+## [2026-12-21] ingest | Repeal, Saving, and RBI Interpretation
+
+- Created [topics/repeal-saving-and-interpretation.md](topics/repeal-saving-and-interpretation.md) from `Para 80`–`Para 83` (pp. 75–76).
+
+## [2026-12-21] ingest | Record Retention Periods, Reporting Deadlines, and Operational Thresholds (Chapters VII–X)
+
+- Created [data/retention-deadlines-and-thresholds.md](data/retention-deadlines-and-thresholds.md) consolidating retention periods, deadlines, and ₹50,000 thresholds across Chapters VII–X.
+
+## [2026-12-21] ingest | Chapters VII–XI Source Summaries
+
+- Created [sources/chapter-vii-record-management.md](sources/chapter-vii-record-management.md), [sources/chapter-viii-reporting-requirements-to-fiu-ind.md](sources/chapter-viii-reporting-requirements-to-fiu-ind.md), [sources/chapter-ix-international-agreements-and-sanctions.md](sources/chapter-ix-international-agreements-and-sanctions.md), [sources/chapter-x-other-instructions.md](sources/chapter-x-other-instructions.md), and [sources/chapter-xi-repeal-and-other-provisions.md](sources/chapter-xi-repeal-and-other-provisions.md), and updated `wiki/index.md` and `related` cross-links.

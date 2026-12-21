@@ -260,22 +260,32 @@ Pytest unit and integration test suite.
 - `wiki/AGENTS.md` - Wiki Schema & Agent Instructions (`wiki/AGENTS.md`)
 - `wiki/data/definitions.md` - KYC Directions 2025 — Statutory & Regulatory Definitions
 - `wiki/data/fpi-kyc-documents-table.md` - FPI Simplified KYC Document Schedule & Categories
+- `wiki/data/retention-deadlines-and-thresholds.md` - Record Retention Periods, Reporting Deadlines, and Operational Thresholds (Chapters VII–X)
 - `wiki/index.md` - Wiki Index
 - `wiki/log.md` - Wiki Log
 - `wiki/sources/chapter-i-preliminary.md` - Chapter I – Preliminary (Source Summary)
 - `wiki/sources/chapter-ii-general.md` - Chapter II – General (Source Summary)
 - `wiki/sources/chapter-iii-customer-acceptance-policy.md` - Chapter III – Customer Acceptance Policy (Source Summary)
 - `wiki/sources/chapter-iv-risk-management.md` - Chapter IV – Risk Management (Source Summary)
+- `wiki/sources/chapter-ix-international-agreements-and-sanctions.md` - Chapter IX – International Agreements and Sanctions Obligations (Source Summary)
 - `wiki/sources/chapter-v-customer-identification-procedure-cip.md` - Chapter V – Customer Identification Procedure (Source Summary)
 - `wiki/sources/chapter-vi-customer-due-diligence-cdd-procedure.md` - Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
+- `wiki/sources/chapter-vii-record-management.md` - Chapter VII – Record Management (Source Summary)
+- `wiki/sources/chapter-viii-reporting-requirements-to-fiu-ind.md` - Chapter VIII – Reporting Requirements to FIU-IND (Source Summary)
+- `wiki/sources/chapter-x-other-instructions.md` - Chapter X – Other Instructions (Source Summary)
+- `wiki/sources/chapter-xi-repeal-and-other-provisions.md` - Chapter XI – Repeal and Other Provisions (Source Summary)
 - `wiki/sources/introduction.md` - Introduction (Source Summary)
 - `wiki/topics/aadhaar-otp-non-face-to-face-accounts.md` - Aadhaar OTP Non-Face-to-Face Accounts
 - `wiki/topics/beneficial-owner-identification.md` - Identification of Beneficial Owner
+- `wiki/topics/ckycr-uploading-and-retrieval.md` - CKYCR Uploading, Updates, and Record Retrieval
+- `wiki/topics/correspondent-banking-and-wire-transfers.md` - Correspondent Banking and Wire Transfer Controls
 - `wiki/topics/customer-acceptance-policy.md` - Customer Acceptance Policy
 - `wiki/topics/customer-identification-procedure.md` - Customer Identification Procedure (CIP)
 - `wiki/topics/digital-kyc-process.md` - Digital KYC Process
 - `wiki/topics/enterprise-ml-tf-risk-assessment-and-officers.md` - Enterprise ML/TF Risk Assessment, Designated Director, and Principal Officer
 - `wiki/topics/existing-customer-pan-or-form-60.md` - Existing Customer PAN or Form No. 60 Submission
+- `wiki/topics/fiu-ind-reporting-and-alert-systems.md` - FIU-IND Reporting Requirements and Alert Software
+- `wiki/topics/highly-suspicious-accounts-debit-hold-sop.md` - Highly Suspicious Accounts and Debit Hold SOP
 - `wiki/topics/individual-cdd-documents-and-aadhaar.md` - Individual CDD Documents, Aadhaar, and Inter-Branch Validity
 - `wiki/topics/kyc-policy-and-group-governance.md` - KYC Policy, Group Programmes, and Compliance Governance
 - `wiki/topics/legal-entities-cdd.md` - CDD Measures for Legal Entities
@@ -285,8 +295,12 @@ Pytest unit and integration test suite.
 - `wiki/topics/peps-and-professional-intermediaries-edd.md` - EDD for PEPs and Professional Intermediary Client Accounts
 - `wiki/topics/periodic-kyc-due-notices.md` - Periodic KYC Due Notices and Reminders
 - `wiki/topics/periodic-kyc-updation.md` - Periodic Updation of KYC
+- `wiki/topics/record-management-and-npo-darpan.md` - Record Management and NPO DARPAN Registration
+- `wiki/topics/repeal-saving-and-interpretation.md` - Repeal, Saving, and RBI Interpretation
 - `wiki/topics/risk-categorisation-of-customers.md` - Risk Categorisation of Customers
+- `wiki/topics/sanctions-screening-uapa-wmd-fatf.md` - Sanctions Screening, UAPA, WMD Act, and FATF High-Risk Jurisdictions
 - `wiki/topics/scope-and-applicability.md` - Scope, Statutory Basis, and Applicability
+- `wiki/topics/secrecy-fatca-payments-ucic-and-staff-controls.md` - Secrecy, FATCA/CRS, Payment Instruments, UCIC, and Staff Controls
 - `wiki/topics/simplified-due-diligence-shgs-foreign-students-fpis.md` - Simplified Due Diligence for SHGs, Foreign Students, and FPIs
 - `wiki/topics/small-accounts.md` - Small Accounts
 - `wiki/topics/sole-proprietary-firms-cdd.md` - CDD Measures for Sole Proprietary Firms

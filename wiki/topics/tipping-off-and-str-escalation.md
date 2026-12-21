@@ -12,6 +12,7 @@ related:
   - sources/chapter-iv-risk-management.md
   - topics/customer-acceptance-policy.md
   - topics/risk-categorisation-of-customers.md
+  - topics/fiu-ind-reporting-and-alert-systems.md
 updated: 2026-12-21
 ---
 

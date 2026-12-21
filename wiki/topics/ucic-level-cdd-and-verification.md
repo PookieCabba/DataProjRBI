@@ -14,6 +14,8 @@ related:
   - topics/customer-acceptance-policy.md
   - topics/customer-identification-procedure.md
   - topics/existing-customer-pan-or-form-60.md
+  - topics/sanctions-screening-uapa-wmd-fatf.md
+  - topics/secrecy-fatca-payments-ucic-and-staff-controls.md
 updated: 2026-12-21
 ---
 
