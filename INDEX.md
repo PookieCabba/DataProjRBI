@@ -258,6 +258,7 @@ Pytest unit and integration test suite.
 ## wiki
 
 - `wiki/AGENTS.md` - Wiki Schema & Agent Instructions (`wiki/AGENTS.md`)
+- `wiki/data/fpi-kyc-documents-table.md` - FPI Simplified KYC Document Schedule & Categories
 - `wiki/index.md` - Wiki Index
 - `wiki/log.md` - Wiki Log
 - `wiki/sources/chapter-iii-customer-acceptance-policy.md` - Chapter III – Customer Acceptance Policy (Source Summary)
@@ -265,17 +266,23 @@ Pytest unit and integration test suite.
 - `wiki/sources/chapter-v-customer-identification-procedure-cip.md` - Chapter V – Customer Identification Procedure (Source Summary)
 - `wiki/sources/chapter-vi-customer-due-diligence-cdd-procedure.md` - Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
 - `wiki/topics/aadhaar-otp-non-face-to-face-accounts.md` - Aadhaar OTP Non-Face-to-Face Accounts
+- `wiki/topics/beneficial-owner-identification.md` - Identification of Beneficial Owner
 - `wiki/topics/customer-acceptance-policy.md` - Customer Acceptance Policy
 - `wiki/topics/customer-identification-procedure.md` - Customer Identification Procedure (CIP)
 - `wiki/topics/digital-kyc-process.md` - Digital KYC Process
 - `wiki/topics/existing-customer-pan-or-form-60.md` - Existing Customer PAN or Form No. 60 Submission
 - `wiki/topics/individual-cdd-documents-and-aadhaar.md` - Individual CDD Documents, Aadhaar, and Inter-Branch Validity
+- `wiki/topics/legal-entities-cdd.md` - CDD Measures for Legal Entities
 - `wiki/topics/minor-becoming-major-kyc.md` - Minors Becoming Major — KYC Requirements
+- `wiki/topics/non-face-to-face-edd.md` - Enhanced Due Diligence for Non-Face-to-Face Onboarding
 - `wiki/topics/ongoing-transaction-monitoring.md` - Ongoing Transaction Monitoring and Risk Review
+- `wiki/topics/peps-and-professional-intermediaries-edd.md` - EDD for PEPs and Professional Intermediary Client Accounts
 - `wiki/topics/periodic-kyc-due-notices.md` - Periodic KYC Due Notices and Reminders
 - `wiki/topics/periodic-kyc-updation.md` - Periodic Updation of KYC
 - `wiki/topics/risk-categorisation-of-customers.md` - Risk Categorisation of Customers
+- `wiki/topics/simplified-due-diligence-shgs-foreign-students-fpis.md` - Simplified Due Diligence for SHGs, Foreign Students, and FPIs
 - `wiki/topics/small-accounts.md` - Small Accounts
+- `wiki/topics/sole-proprietary-firms-cdd.md` - CDD Measures for Sole Proprietary Firms
 - `wiki/topics/third-party-cdd-reliance.md` - Reliance on Third-Party Customer Due Diligence
 - `wiki/topics/tipping-off-and-str-escalation.md` - Tipping-Off Safeguards and STR Escalation
 - `wiki/topics/ucic-level-cdd-and-verification.md` - UCIC-Level CDD and Statutory Verification Controls

@@ -98,3 +98,35 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] update | Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
 
 - Updated [sources/chapter-vi-customer-due-diligence-cdd-procedure.md](sources/chapter-vi-customer-due-diligence-cdd-procedure.md) to cover Section A (`Para 23(1)`–`Para 29`, pp. 26–37) alongside Section E (`Para 39`–`Para 43`, pp. 41–46), and updated `wiki/index.md` and `related` cross-links.
+
+## [2026-12-21] ingest | CDD Measures for Sole Proprietary Firms
+
+- Created [topics/sole-proprietary-firms-cdd.md](topics/sole-proprietary-firms-cdd.md) from `Para 30`–`Para 32` (pp. 37–38).
+
+## [2026-12-21] ingest | CDD Measures for Legal Entities
+
+- Created [topics/legal-entities-cdd.md](topics/legal-entities-cdd.md) from `Para 33`–`Para 37` (pp. 38–40).
+
+## [2026-12-21] ingest | Identification of Beneficial Owner
+
+- Created [topics/beneficial-owner-identification.md](topics/beneficial-owner-identification.md) from `Para 38` (pp. 40–41).
+
+## [2026-12-21] ingest | Enhanced Due Diligence for Non-Face-to-Face Onboarding
+
+- Created [topics/non-face-to-face-edd.md](topics/non-face-to-face-edd.md) from `Para 44(1)`–`Para 44(6)` (p. 47).
+
+## [2026-12-21] ingest | EDD for PEPs and Professional Intermediary Client Accounts
+
+- Created [topics/peps-and-professional-intermediaries-edd.md](topics/peps-and-professional-intermediaries-edd.md) from `Para 45`–`Para 46` (pp. 47–49).
+
+## [2026-12-21] ingest | Simplified Due Diligence for SHGs, Foreign Students, and FPIs
+
+- Created [topics/simplified-due-diligence-shgs-foreign-students-fpis.md](topics/simplified-due-diligence-shgs-foreign-students-fpis.md) from `Para 47`–`Para 49(1)` (pp. 49–50).
+
+## [2026-12-21] ingest | FPI Simplified KYC Document Schedule & Categories
+
+- Created [data/fpi-kyc-documents-table.md](data/fpi-kyc-documents-table.md) reproducing the `Para 49(2)-table` matrices and footnotes (pp. 50–52).
+
+## [2026-12-21] update | Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
+
+- Completed [sources/chapter-vi-customer-due-diligence-cdd-procedure.md](sources/chapter-vi-customer-due-diligence-cdd-procedure.md) across all sections (A–F, `Para 23(1)`–`Para 49(2)-table`, pp. 26–52), removed the pending-sections note, and updated `wiki/index.md` and `related` cross-links.

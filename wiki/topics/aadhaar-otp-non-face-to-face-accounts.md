@@ -15,6 +15,7 @@ sources:
 related:
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
+  - topics/non-face-to-face-edd.md
   - topics/vcip-scope-and-infrastructure.md
   - topics/periodic-kyc-updation.md
 updated: 2026-12-21

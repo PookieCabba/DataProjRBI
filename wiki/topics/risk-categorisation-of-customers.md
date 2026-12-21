@@ -9,6 +9,7 @@ related:
   - topics/periodic-kyc-updation.md
   - topics/ongoing-transaction-monitoring.md
   - topics/periodic-kyc-due-notices.md
+  - topics/non-face-to-face-edd.md
   - topics/tipping-off-and-str-escalation.md
 updated: 2026-12-21
 ---

@@ -8,6 +8,7 @@ related:
   - sources/chapter-v-customer-identification-procedure-cip.md
   - topics/customer-identification-procedure.md
   - topics/customer-acceptance-policy.md
+  - topics/peps-and-professional-intermediaries-edd.md
 updated: 2026-12-21
 ---
 
