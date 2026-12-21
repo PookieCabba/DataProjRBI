@@ -1,0 +1,472 @@
+"""Tests for chat/wiki_answerer.py, RULES_MODE config, and token breakdown accounting."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from chat.context import estimate_tokens
+from chat.wiki_answerer import (
+    WIKI_ANSWERER_SYSTEM_PROMPT,
+    _build_wiki_user_prompt,
+    budget_wiki_pages,
+    get_rules_answer,
+    is_definition_question,
+    load_wiki_pages,
+    select_wiki_pages,
+    wiki_answer,
+)
+from config import Config, load_config
+from eval.stress.run_stress import analyze_prompt_tokens
+
+
+def _test_config(**overrides: Any) -> Config:
+    base = dict(
+        gemini_api_key="test-key",
+        llm_provider="gemini",
+        llm_model="gemini-test",
+        db_path=Path("data/nl2sql.db"),
+        max_rows=100,
+        query_timeout_seconds=10,
+        rules_mode="wiki",
+        wiki_top_k=2,
+    )
+    base.update(overrides)
+    return Config(**base)
+
+
+def _make_mock_wiki(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Create a small synthetic wiki directory, chunks.jsonl, and cache dir."""
+    wiki_dir = tmp_path / "wiki"
+    (wiki_dir / "topics").mkdir(parents=True)
+    (wiki_dir / "data").mkdir(parents=True)
+    (wiki_dir / "sources").mkdir(parents=True)
+
+    (wiki_dir / "AGENTS.md").write_text("# Schema\n", encoding="utf-8")
+    (wiki_dir / "index.md").write_text("# Index\n", encoding="utf-8")
+    (wiki_dir / "log.md").write_text("# Log\n", encoding="utf-8")
+
+    (wiki_dir / "topics" / "periodic-kyc.md").write_text(
+        "---\n"
+        "title: Periodic Updation of KYC\n"
+        "type: topic\n"
+        "summary: Risk-based periodic KYC updation intervals (2/8/10 years).\n"
+        "sources:\n"
+        "  - Para 42(1)\n"
+        "related: []\n"
+        "updated: 2026-12-21\n"
+        "---\n\n"
+        "# Periodic Updation of KYC\n\n"
+        "High-risk every 2 years, medium every 8 years, low every 10 years [Para 42(1), p. 42].\n\n"
+        "## Sources\n\n"
+        "- [Para 42(1), p. 42] — Periodic KYC updation.\n",
+        encoding="utf-8",
+    )
+    (wiki_dir / "topics" / "small-accounts.md").write_text(
+        "---\n"
+        "title: Small Accounts\n"
+        "type: topic\n"
+        "summary: Simplified bank account limits and 12-month validity.\n"
+        "sources:\n"
+        "  - Para 28(1)\n"
+        "related: []\n"
+        "updated: 2026-12-21\n"
+        "---\n\n"
+        "# Small Accounts\n\n"
+        "Annual credits capped at Rs 1 lakh [Para 28(1), p. 36].\n\n"
+        "## Sources\n\n"
+        "- [Para 28(1), p. 36] — Small account credit cap.\n",
+        encoding="utf-8",
+    )
+    (wiki_dir / "topics" / "sanctions.md").write_text(
+        "---\n"
+        "title: Sanctions Screening\n"
+        "type: topic\n"
+        "summary: Daily UNSC sanctions screening obligations.\n"
+        "sources:\n"
+        "  - Para 56(2)\n"
+        "related: []\n"
+        "updated: 2026-12-21\n"
+        "---\n\n"
+        "# Sanctions Screening\n\n"
+        "Verify UNSC lists daily [Para 56(2), p. 56].\n\n"
+        "## Sources\n\n"
+        "- [Para 56(2), p. 56] — Daily UNSC check.\n",
+        encoding="utf-8",
+    )
+    (wiki_dir / "data" / "definitions.md").write_text(
+        "---\n"
+        "title: Statutory Definitions\n"
+        "type: data\n"
+        "summary: Defined terms in Chapter I including OVD and Small Account.\n"
+        "sources:\n"
+        "  - Para 5(1)(xiv)\n"
+        "related: []\n"
+        "updated: 2026-12-21\n"
+        "---\n\n"
+        "# Definitions\n\n"
+        "| Term | Definition | Citation |\n"
+        "| --- | --- | --- |\n"
+        "| OVD | Passport, driving licence, Aadhaar proof, Voter ID, NREGA, NPR | [Para 5(1)(xiv), pp. 8-9] |\n\n"
+        "## Sources\n\n"
+        "- [Para 5(1)(xiv), pp. 8-9] — OVD definition.\n",
+        encoding="utf-8",
+    )
+
+    chunks_path = tmp_path / "chunks.jsonl"
+    chunks = [
+        {
+            "id": "chunk_0019",
+            "para_path": "5(1)(xiv)",
+            "chapter": "Chapter I – Preliminary",
+            "section": "C. Definitions",
+            "page_start": 8,
+            "page_end": 9,
+            "text": "Officially Valid Document (OVD) means passport, driving licence...",
+        },
+        {
+            "id": "chunk_0138",
+            "para_path": "28(1)",
+            "chapter": "Chapter VI",
+            "section": "A. Individuals",
+            "page_start": 36,
+            "page_end": 36,
+            "text": "Aggregate of all credits in a financial year does not exceed Rupees One Lakh.",
+        },
+        {
+            "id": "chunk_0163",
+            "para_path": "42(1)",
+            "chapter": "Chapter VI",
+            "section": "E. On-going Due Diligence",
+            "page_start": 42,
+            "page_end": 42,
+            "text": "Periodic updation every two years for high-risk, eight for medium, ten for low.",
+        },
+        {
+            "id": "chunk_0227",
+            "para_path": "56(2)",
+            "chapter": "Chapter IX",
+            "section": "",
+            "page_start": 56,
+            "page_end": 56,
+            "text": "Verify UNSC lists on a daily basis.",
+        },
+    ]
+    chunks_path.write_text(
+        "\n".join(json.dumps(c) for c in chunks) + "\n",
+        encoding="utf-8",
+    )
+    cache_dir = tmp_path / "cache"
+    return wiki_dir, chunks_path, cache_dir
+
+
+def _fake_embed_texts(texts: list[str], model_name: str) -> list[list[float]]:
+    """Deterministic keyword-based 4D mock embeddings: [periodic, small, sanctions, def]."""
+    _ = model_name
+    out: list[list[float]] = []
+    for t in texts:
+        low = t.lower()
+        vec = [
+            1.0 if ("periodic" in low or "updation" in low or "high-risk" in low) else 0.05,
+            1.0 if ("small account" in low or "credit cap" in low) else 0.05,
+            1.0 if ("sanction" in low or "unsc" in low) else 0.05,
+            1.0 if ("ovd" in low or "defined term" in low or "statutory definition" in low) else 0.05,
+        ]
+        out.append(vec)
+    return out
+
+
+def test_load_wiki_pages_skips_meta_files(tmp_path: Path) -> None:
+    wiki_dir, _, _ = _make_mock_wiki(tmp_path)
+    pages = load_wiki_pages(wiki_dir)
+    paths = [p["path"] for p in pages]
+    assert "AGENTS.md" not in paths
+    assert "index.md" not in paths
+    assert "log.md" not in paths
+    assert sorted(paths) == [
+        "data/definitions.md",
+        "topics/periodic-kyc.md",
+        "topics/sanctions.md",
+        "topics/small-accounts.md",
+    ]
+    periodic = next(p for p in pages if p["path"] == "topics/periodic-kyc.md")
+    assert periodic["title"] == "Periodic Updation of KYC"
+    assert periodic["type"] == "topic"
+    assert periodic["sources"] == ["Para 42(1)"]
+    assert "High-risk every 2 years" in periodic["body"]
+
+
+def test_select_wiki_pages_top_k_and_disk_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wiki_dir, _, cache_dir = _make_mock_wiki(tmp_path)
+    pages = load_wiki_pages(wiki_dir)
+
+    embed_calls: list[list[str]] = []
+
+    def tracking_embed(texts: list[str], model_name: str) -> list[list[float]]:
+        embed_calls.append(list(texts))
+        return _fake_embed_texts(texts, model_name)
+
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", tracking_embed)
+
+    selected = select_wiki_pages(
+        "How often is periodic KYC updation required for high-risk customers?",
+        pages=pages,
+        k=2,
+        cache_dir=cache_dir,
+    )
+    assert len(selected) == 2
+    assert selected[0]["path"] == "topics/periodic-kyc.md"
+    assert (cache_dir / "page_vectors.json").is_file()
+    assert len(embed_calls) == 2  # 1 for pages + 1 for query
+
+    # Second call should reuse disk cache for pages (only 1 call for query).
+    embed_calls.clear()
+    selected_again = select_wiki_pages(
+        "UNSC sanctions screening frequency?",
+        pages=pages,
+        k=1,
+        cache_dir=cache_dir,
+    )
+    assert len(selected_again) == 1
+    assert selected_again[0]["path"] == "topics/sanctions.md"
+    assert len(embed_calls) == 1
+
+
+def test_select_wiki_pages_adds_definitions_for_what_is_queries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wiki_dir, _, cache_dir = _make_mock_wiki(tmp_path)
+    pages = load_wiki_pages(wiki_dir)
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
+
+    assert is_definition_question("What is periodic updation?")
+    assert is_definition_question("Define small account")
+    assert is_definition_question("What is the meaning of CKYCR?")
+    assert not is_definition_question("How often is KYC updated?")
+
+    # Query matches periodic-kyc only; k=1 excludes definitions.md, so it should be appended.
+    selected = select_wiki_pages(
+        "What is periodic updation?",
+        pages=pages,
+        k=1,
+        cache_dir=cache_dir,
+    )
+    paths = [p["path"] for p in selected]
+    assert paths == ["topics/periodic-kyc.md", "data/definitions.md"]
+
+
+def test_budget_wiki_pages_truncates_lowest_ranked_first_and_keeps_sources() -> None:
+    high_body = "Important high-ranked rule. " * 40 + "\n\n## Sources\n\n- [Para 42(1), p. 42]"
+    low_body = "Verbose low-ranked detail. " * 250 + "\n\n## Sources\n\n- [Para 28(1), p. 36]"
+    pages = [
+        {"path": "topics/high.md", "title": "High", "body": high_body},
+        {"path": "topics/low.md", "title": "Low", "body": low_body},
+    ]
+
+    budgeted = budget_wiki_pages(pages, token_budget=600)
+    assert len(budgeted) == 2
+    # High-ranked page stays intact; low-ranked page is truncated while keeping ## Sources.
+    assert budgeted[0]["body"] == high_body
+    assert "... [truncated]" in budgeted[1]["body"]
+    assert "## Sources" in budgeted[1]["body"]
+    assert "[Para 28(1), p. 36]" in budgeted[1]["body"]
+    combined_prompt = _build_wiki_user_prompt("Test question?", budgeted)
+    assert estimate_tokens(combined_prompt) <= 650
+
+
+def test_wiki_answer_drops_invalid_citations_and_matches_rag_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wiki_dir, chunks_path, cache_dir = _make_mock_wiki(tmp_path)
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
+
+    def fake_generate(**kwargs: Any) -> str:
+        assert "<EXCERPTS_DATA>" in kwargs["user_prompt"]
+        assert "</EXCERPTS_DATA>" in kwargs["user_prompt"]
+        return json.dumps(
+            {
+                "answer": "High-risk KYC is updated every 2 years [Para 42(1), p. 42] and fake rule [Para 999(9), p. 99].",
+                "cited_paras": ["Para 42(1)", "Para 999(9)"],
+                "coverage": "full",
+            }
+        )
+
+    monkeypatch.setattr("chat.wiki_answerer.generate", fake_generate)
+
+    res = wiki_answer(
+        "How often is periodic KYC updation required?",
+        config=_test_config(),
+        wiki_dir=wiki_dir,
+        chunks_path=chunks_path,
+        cache_dir=cache_dir,
+    )
+
+    expected_rag_keys = {
+        "answer",
+        "parts",
+        "citations",
+        "unverified_citations",
+        "related_sections",
+        "coverage",
+        "supported",
+        "reason",
+        "chunks_used",
+    }
+    assert expected_rag_keys.issubset(set(res.keys()))
+    assert "wiki_pages" in res
+    assert res["coverage"] == "full"
+    assert res["supported"] is True
+    assert res["reason"] == "ok"
+    assert res["citations"] == [{"para_path": "42(1)", "pages": "42"}]
+    assert res["unverified_citations"] == ["999(9)"]
+    assert len(res["chunks_used"]) == 1
+    assert res["chunks_used"][0]["para_path"] == "42(1)"
+    assert "topics/periodic-kyc.md" in res["wiki_pages"]
+
+
+def test_rules_mode_dispatcher_routing_and_wiki_rag_fallback() -> None:
+    calls: list[str] = []
+
+    def fake_rag(question: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append("rag")
+        return {
+            "answer": "RAG answer [Para 42(1), p. 42].",
+            "parts": [],
+            "citations": [{"para_path": "42(1)", "pages": "42"}],
+            "unverified_citations": [],
+            "related_sections": [],
+            "coverage": "full",
+            "supported": True,
+            "reason": "ok",
+            "chunks_used": [],
+        }
+
+    def fake_wiki_ok(question: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append("wiki")
+        return {
+            "answer": "Wiki answer [Para 42(1), p. 42].",
+            "parts": [],
+            "citations": [{"para_path": "42(1)", "pages": "42"}],
+            "unverified_citations": [],
+            "related_sections": [],
+            "coverage": "full",
+            "supported": True,
+            "reason": "ok",
+            "chunks_used": [],
+            "wiki_pages": ["topics/periodic-kyc.md"],
+        }
+
+    def fake_wiki_none(question: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append("wiki")
+        return {
+            "answer": "Not covered.",
+            "parts": [],
+            "citations": [],
+            "unverified_citations": [],
+            "related_sections": [],
+            "coverage": "none",
+            "supported": False,
+            "reason": "llm_says_none",
+            "chunks_used": [],
+            "wiki_pages": ["topics/periodic-kyc.md"],
+        }
+
+    # Mode = rag
+    calls.clear()
+    r_rag = get_rules_answer(
+        "Q?", config=_test_config(rules_mode="rag"), rag_fn=fake_rag, wiki_fn=fake_wiki_ok
+    )
+    assert calls == ["rag"]
+    assert r_rag["reason"] == "ok"
+
+    # Mode = wiki
+    calls.clear()
+    r_wiki = get_rules_answer(
+        "Q?", config=_test_config(rules_mode="wiki"), rag_fn=fake_rag, wiki_fn=fake_wiki_ok
+    )
+    assert calls == ["wiki"]
+    assert r_wiki["wiki_pages"] == ["topics/periodic-kyc.md"]
+
+    # Mode = wiki_rag (wiki succeeds with valid citations -> no fallback)
+    calls.clear()
+    r_wr_ok = get_rules_answer(
+        "Q?", config=_test_config(rules_mode="wiki_rag"), rag_fn=fake_rag, wiki_fn=fake_wiki_ok
+    )
+    assert calls == ["wiki"]
+    assert r_wr_ok["reason"] == "ok"
+
+    # Mode = wiki_rag (wiki coverage none -> falls back to rag with reason wiki_fallback_rag)
+    calls.clear()
+    r_wr_fb = get_rules_answer(
+        "Q?", config=_test_config(rules_mode="wiki_rag"), rag_fn=fake_rag, wiki_fn=fake_wiki_none
+    )
+    assert calls == ["wiki", "rag"]
+    assert r_wr_fb["reason"] == "wiki_fallback_rag"
+    assert r_wr_fb["citations"] == [{"para_path": "42(1)", "pages": "42"}]
+
+    # Mode = wiki_rag (wiki full but zero valid citations -> falls back to rag)
+    def fake_wiki_zero_cites(question: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append("wiki")
+        res = fake_wiki_ok(question, **kwargs)
+        calls.pop()  # avoid double count
+        res["citations"] = []
+        return res
+
+    calls.clear()
+    r_wr_zero = get_rules_answer(
+        "Q?",
+        config=_test_config(rules_mode="wiki_rag"),
+        rag_fn=fake_rag,
+        wiki_fn=fake_wiki_zero_cites,
+    )
+    assert calls == ["wiki", "rag"]
+    assert r_wr_zero["reason"] == "wiki_fallback_rag"
+
+
+def test_token_breakdown_counts_wiki_pages_as_retrieved_chunks() -> None:
+    pages = [
+        {
+            "path": "topics/periodic-kyc.md",
+            "title": "Periodic Updation of KYC",
+            "body": "High-risk customers must undergo periodic KYC updation every two years [Para 42(1), p. 42]. "
+            * 10,
+        }
+    ]
+    user_prompt = _build_wiki_user_prompt("How often is high-risk KYC updated?", pages)
+    breakdown = analyze_prompt_tokens(WIKI_ANSWERER_SYSTEM_PROMPT, user_prompt)
+    assert breakdown["call_type"] == "answer"
+    assert breakdown["retrieved_chunks_tokens"] > 100
+    assert breakdown["user_message_tokens"] > 0
+
+
+def test_config_loads_rules_mode_and_wiki_top_k(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    monkeypatch.setenv("DB_PATH", "data/nl2sql.db")
+    monkeypatch.delenv("RULES_MODE", raising=False)
+    monkeypatch.delenv("WIKI_TOP_K", raising=False)
+
+    cfg_default = load_config(env_path=Path("/nonexistent/.env"))
+    assert cfg_default.rules_mode == "rag"
+    assert cfg_default.wiki_top_k == 3
+
+    monkeypatch.setenv("RULES_MODE", "wiki_rag")
+    monkeypatch.setenv("WIKI_TOP_K", "5")
+    cfg_custom = load_config(env_path=Path("/nonexistent/.env"))
+    assert cfg_custom.rules_mode == "wiki_rag"
+    assert cfg_custom.wiki_top_k == 5
+
+    monkeypatch.setenv("RULES_MODE", "invalid_mode")
+    with pytest.raises(ValueError, match="RULES_MODE"):
+        load_config(env_path=Path("/nonexistent/.env"))

@@ -16,6 +16,7 @@ from chat.context import CONTEXT_MAX_TOKENS, render_compact_context
 from chat.hybrid import run_hybrid
 from chat.router import route_question
 from chat.state import DataSessionState, build_data_state
+from chat.wiki_answerer import get_rules_answer
 from config import Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
@@ -719,11 +720,12 @@ def handle(
         )
         try:
             rag_res = call_with_single_retry(
-                rag_answer,
+                get_rules_answer,
                 standalone,
                 sub_questions=sub_questions or None,
                 anchor_paras=anchor_paras,
                 config=cfg,
+                rag_fn=rag_answer,
             )
         except Exception as exc:
             reason = classify_llm_error(exc)

@@ -49,6 +49,7 @@ Multi-turn chat router, session state, context builder, and orchestrator.
 - `chat/router.py` - Intent router for dispatching user messages to rules, data, both, smalltalk, or out_of_scope.
 - `chat/sessions.py` - Thread-safe in-memory session store for chat history, compact context, and data state.
 - `chat/state.py` - In-memory data result state stored per chat session for follow-up handling.
+- `chat/wiki_answerer.py` - Wiki-backed rules answerer and RULES_MODE dispatcher for the RBI KYC Directions 2025.
 
 ## data
 
@@ -253,6 +254,7 @@ Pytest unit and integration test suite.
 - `tests/test_stress_fixes.py` - Unit tests for stress runner config/key checks, early stop, pacing, usage tokens, and late follow-ups.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.
 - `tests/test_validator_and_execution.py` - Pytest suite for SQL validation, read-only execution, and retry orchestration.
+- `tests/test_wiki_answerer.py` - Tests for chat/wiki_answerer.py, RULES_MODE config, and token breakdown accounting.
 - `tests/test_wiki_lint.py` - Tests for scripts/wiki_lint.py.
 
 ## wiki
