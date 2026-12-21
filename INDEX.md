@@ -258,8 +258,15 @@ Pytest unit and integration test suite.
 ## wiki
 
 - `wiki/AGENTS.md` - Wiki Schema & Agent Instructions (`wiki/AGENTS.md`)
-- `wiki/answers/.gitkeep` - No description yet
-- `wiki/data/.gitkeep` - No description yet
 - `wiki/index.md` - Wiki Index
 - `wiki/log.md` - Wiki Log
+- `wiki/sources/chapter-iii-customer-acceptance-policy.md` - Chapter III – Customer Acceptance Policy (Source Summary)
+- `wiki/sources/chapter-iv-risk-management.md` - Chapter IV – Risk Management (Source Summary)
+- `wiki/sources/chapter-v-customer-identification-procedure-cip.md` - Chapter V – Customer Identification Procedure (Source Summary)
+- `wiki/topics/customer-acceptance-policy.md` - Customer Acceptance Policy
+- `wiki/topics/customer-identification-procedure.md` - Customer Identification Procedure (CIP)
 - `wiki/topics/periodic-kyc-updation.md` - Periodic Updation of KYC
+- `wiki/topics/risk-categorisation-of-customers.md` - Risk Categorisation of Customers
+- `wiki/topics/third-party-cdd-reliance.md` - Reliance on Third-Party Customer Due Diligence
+- `wiki/topics/tipping-off-and-str-escalation.md` - Tipping-Off Safeguards and STR Escalation
+- `wiki/topics/ucic-level-cdd-and-verification.md` - UCIC-Level CDD and Statutory Verification Controls

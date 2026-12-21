@@ -4,7 +4,11 @@ type: topic
 summary: Risk-based periodic KYC updation frequencies and Board-approved policy requirements for commercial banks.
 sources:
   - Para 42(1)
-related: []
+related:
+  - topics/risk-categorisation-of-customers.md
+  - topics/customer-acceptance-policy.md
+  - sources/chapter-iv-risk-management.md
+  - sources/chapter-iii-customer-acceptance-policy.md
 updated: 2026-12-21
 ---
 

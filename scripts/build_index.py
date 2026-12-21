@@ -18,7 +18,7 @@ INDEX_PATH = ROOT / "INDEX.md"
 DESCRIPTIONS_PATH = Path(__file__).resolve().parent / "index_descriptions.yaml"
 NO_DESCRIPTION = "No description yet"
 
-SKIP_PARTS = {"venv", "node_modules", "logs", "__pycache__", ".git"}
+SKIP_PARTS = {"venv", "node_modules", "logs", "__pycache__", ".git", ".gitkeep"}
 SKIP_PREFIXES = ("data/circular/chroma/",)
 SKIP_FILES = {"INDEX.md"}
 
