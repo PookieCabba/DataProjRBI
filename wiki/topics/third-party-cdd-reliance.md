@@ -5,6 +5,7 @@ summary: Optional third-party CDD reliance for identity verification at account 
 sources:
   - Para 22
 related:
+  - data/definitions.md
   - sources/chapter-v-customer-identification-procedure-cip.md
   - topics/customer-identification-procedure.md
   - topics/customer-acceptance-policy.md

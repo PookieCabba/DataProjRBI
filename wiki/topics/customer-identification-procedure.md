@@ -5,6 +5,7 @@ summary: Mandatory triggers for customer identification including account openin
 sources:
   - Para 21
 related:
+  - data/definitions.md
   - sources/chapter-v-customer-identification-procedure-cip.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/digital-kyc-process.md

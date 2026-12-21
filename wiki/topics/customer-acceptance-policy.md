@@ -13,6 +13,7 @@ sources:
   - Para 17(8)
   - Para 18
 related:
+  - data/definitions.md
   - sources/chapter-iii-customer-acceptance-policy.md
   - topics/ucic-level-cdd-and-verification.md
   - topics/tipping-off-and-str-escalation.md

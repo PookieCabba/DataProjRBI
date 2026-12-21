@@ -16,6 +16,7 @@ sources:
   - Para 28(4)(viii)
   - Para 28(4)(ix)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/vcip-scope-and-infrastructure.md

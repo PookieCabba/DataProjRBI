@@ -7,6 +7,7 @@ sources:
   - Para 31
   - Para 32
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/vcip-scope-and-infrastructure.md

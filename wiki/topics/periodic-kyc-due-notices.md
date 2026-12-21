@@ -5,6 +5,7 @@ summary: Mandatory advance intimations and post-due-date reminders (including ph
 sources:
   - Para 42(7)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/periodic-kyc-updation.md
   - topics/risk-categorisation-of-customers.md

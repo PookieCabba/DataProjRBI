@@ -7,6 +7,7 @@ sources:
   - Para 48
   - Para 49(1)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - data/fpi-kyc-documents-table.md
   - topics/legal-entities-cdd.md

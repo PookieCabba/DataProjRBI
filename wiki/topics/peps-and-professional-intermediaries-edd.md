@@ -6,6 +6,7 @@ sources:
   - Para 45
   - Para 46
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/beneficial-owner-identification.md
   - topics/ongoing-transaction-monitoring.md

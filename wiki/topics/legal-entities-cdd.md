@@ -9,6 +9,7 @@ sources:
   - Para 36
   - Para 37
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/beneficial-owner-identification.md
   - topics/individual-cdd-documents-and-aadhaar.md

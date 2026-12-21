@@ -5,6 +5,7 @@ summary: Obligations to identify and verify beneficial owners of legal persons u
 sources:
   - Para 38
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/legal-entities-cdd.md
   - topics/peps-and-professional-intermediaries-edd.md

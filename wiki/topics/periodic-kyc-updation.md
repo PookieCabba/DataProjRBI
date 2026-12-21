@@ -21,6 +21,7 @@ sources:
   - Para 42(6)
   - Para 42(7)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - sources/chapter-iv-risk-management.md
   - sources/chapter-iii-customer-acceptance-policy.md

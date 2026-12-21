@@ -20,6 +20,7 @@ sources:
   - Para 27(2)(xv)
   - Para 27(2)(xvi)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/vcip-scope-and-infrastructure.md
   - topics/individual-cdd-documents-and-aadhaar.md

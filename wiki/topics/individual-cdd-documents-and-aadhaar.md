@@ -15,6 +15,7 @@ sources:
   - Para 23(6)(v)
   - Para 29
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/digital-kyc-process.md
   - topics/aadhaar-otp-non-face-to-face-accounts.md

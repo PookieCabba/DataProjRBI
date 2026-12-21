@@ -9,6 +9,7 @@ sources:
   - Para 17(11)
   - Para 17(12)
 related:
+  - data/definitions.md
   - sources/chapter-iii-customer-acceptance-policy.md
   - topics/customer-acceptance-policy.md
   - topics/customer-identification-procedure.md

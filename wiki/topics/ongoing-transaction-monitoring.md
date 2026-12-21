@@ -7,6 +7,7 @@ sources:
   - Para 40
   - Para 41
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/risk-categorisation-of-customers.md
   - topics/periodic-kyc-updation.md

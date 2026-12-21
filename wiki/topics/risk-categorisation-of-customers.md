@@ -5,6 +5,7 @@ summary: Risk-based framework requiring banks to classify customers as low, medi
 sources:
   - Para 20
 related:
+  - data/definitions.md
   - sources/chapter-iv-risk-management.md
   - topics/periodic-kyc-updation.md
   - topics/ongoing-transaction-monitoring.md

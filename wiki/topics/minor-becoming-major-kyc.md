@@ -5,6 +5,7 @@ summary: KYC updation rules for customers whose accounts were opened when they w
 sources:
   - Para 42(3)(v)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/periodic-kyc-updation.md
   - topics/customer-acceptance-policy.md

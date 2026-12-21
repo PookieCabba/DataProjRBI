@@ -10,6 +10,7 @@ sources:
   - Para 44(5)
   - Para 44(6)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/aadhaar-otp-non-face-to-face-accounts.md
   - topics/vcip-scope-and-infrastructure.md

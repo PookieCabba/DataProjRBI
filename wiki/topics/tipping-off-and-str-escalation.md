@@ -7,6 +7,7 @@ sources:
   - Para 19
   - Para 20
 related:
+  - data/definitions.md
   - sources/chapter-iii-customer-acceptance-policy.md
   - sources/chapter-iv-risk-management.md
   - topics/customer-acceptance-policy.md

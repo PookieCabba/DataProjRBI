@@ -18,6 +18,7 @@ sources:
   - Para 24(13)
   - Para 24(14)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/vcip-procedure-and-controls.md

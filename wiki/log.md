@@ -130,3 +130,31 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] update | Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
 
 - Completed [sources/chapter-vi-customer-due-diligence-cdd-procedure.md](sources/chapter-vi-customer-due-diligence-cdd-procedure.md) across all sections (A–F, `Para 23(1)`–`Para 49(2)-table`, pp. 26–52), removed the pending-sections note, and updated `wiki/index.md` and `related` cross-links.
+
+## [2026-12-21] ingest | KYC Directions 2025 — Statutory & Regulatory Definitions
+
+- Created [data/definitions.md](data/definitions.md) tabulating every defined term in Chapter I (`Para 3`, `Para 5(1)(i)`–`Para 5(3)`, pp. 4–16) with exact sub-clause citations.
+
+## [2026-12-21] ingest | Scope, Statutory Basis, and Applicability
+
+- Created [topics/scope-and-applicability.md](topics/scope-and-applicability.md) from `Introduction` and `Para 1`–`Para 4` (pp. 3–4).
+
+## [2026-12-21] ingest | KYC Policy, Group Programmes, and Compliance Governance
+
+- Created [topics/kyc-policy-and-group-governance.md](topics/kyc-policy-and-group-governance.md) from `Para 6`–`Para 9` and `Para 12`–`Para 13` (pp. 17–19).
+
+## [2026-12-21] ingest | Enterprise ML/TF Risk Assessment, Designated Director, and Principal Officer
+
+- Created [topics/enterprise-ml-tf-risk-assessment-and-officers.md](topics/enterprise-ml-tf-risk-assessment-and-officers.md) from `Para 10`–`Para 11` and `Para 14`–`Para 15` (pp. 18–20).
+
+## [2026-12-21] ingest | Introduction (Source Summary)
+
+- Created [sources/introduction.md](sources/introduction.md) from `Introduction` (p. 3).
+
+## [2026-12-21] ingest | Chapter I – Preliminary (Source Summary)
+
+- Created [sources/chapter-i-preliminary.md](sources/chapter-i-preliminary.md) from `Para 1`–`Para 5(3)` (pp. 4–16).
+
+## [2026-12-21] ingest | Chapter II – General (Source Summary)
+
+- Created [sources/chapter-ii-general.md](sources/chapter-ii-general.md) from `Para 6`–`Para 15` (pp. 17–20), linked `data/definitions.md` across existing topic pages using defined terms, and updated `wiki/index.md`.

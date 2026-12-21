@@ -13,6 +13,7 @@ sources:
   - Para 25(8)
   - Para 25(9)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/non-face-to-face-edd.md

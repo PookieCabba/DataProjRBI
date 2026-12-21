@@ -15,6 +15,7 @@ sources:
   - Para 27(1)(ix)
   - Para 27(3)
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/vcip-procedure-and-controls.md
   - topics/aadhaar-otp-non-face-to-face-accounts.md

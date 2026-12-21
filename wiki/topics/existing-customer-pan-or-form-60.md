@@ -5,6 +5,7 @@ summary: Rules requiring existing customers to submit PAN, equivalent e-document
 sources:
   - Para 43
 related:
+  - data/definitions.md
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - topics/individual-cdd-documents-and-aadhaar.md
   - topics/ucic-level-cdd-and-verification.md
