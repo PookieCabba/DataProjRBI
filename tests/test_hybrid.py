@@ -365,3 +365,255 @@ def test_hybrid_missing_data_non_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "**Missing Data:**" in res.answer
     assert "Beneficial ownership" in res.answer
 
+
+def test_h01_list_vs_count_prompt_and_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H01 ('which customers...') preserves list ask type (UCIC, CUSTOMER_NAME) rather than count."""
+    cfg = _test_config()
+    chunks = [
+        {
+            "para_path": "42(3)(v)",
+            "pages": "43",
+            "text": "Accounts of customers who were minor at the time of opening shall obtain fresh photograph on becoming major (age 18).",
+            "dense_score": 0.90,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_excerpts",
+        lambda *args, **kwargs: {
+            "chunks_used": chunks,
+            "retrieved": chunks,
+            "best_dense_score": 0.90,
+            "concept_term": None,
+            "coverage": "ok",
+            "related_sections": [],
+            "no_coverage_answer": "",
+        },
+    )
+
+    seen_sys_prompts: list[str] = []
+
+    def fake_extract(system_prompt: str, user_prompt: str, **kwargs: Any) -> str:
+        seen_sys_prompts.append(system_prompt)
+        return json.dumps(
+            {
+                "coverage": "full",
+                "rules": [
+                    {
+                        "para_path": "42(3)(v)",
+                        "statement": "Customers who were minors at account opening must update KYC upon turning 18.",
+                        "parameters": {"age_threshold": 18},
+                    }
+                ],
+                "data_question": (
+                    "List UCIC and CUSTOMER_NAME of individual customers (CUST_GENDER <> 'O') "
+                    "who were under 18 at CUSTOMER_CREATION_DATE and are 18 or older now."
+                ),
+                "assumptions": ["CUSTOMER_CREATION_DATE is used as account opening date."],
+                "missing_data": [],
+            }
+        )
+
+    monkeypatch.setattr("chat.hybrid.generate", fake_extract)
+    monkeypatch.setattr(
+        "pipeline.sql_generator.generate",
+        lambda *args, **kwargs: (
+            "SELECT UCIC, CUSTOMER_NAME FROM customer WHERE CUST_GENDER <> 'O' "
+            "AND ((strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))) < 18 "
+            "AND ((strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))) >= 18 "
+            "ORDER BY UCIC ASC"
+        ),
+    )
+    monkeypatch.setattr("pipeline.explainer.generate", lambda *args, **kwargs: "Listed 131 customers.")
+    monkeypatch.setattr("pipeline.charts.generate", lambda *args, **kwargs: '{"chart": "none"}')
+
+    res = run_hybrid(
+        standalone_question="Which customers were minors at account creation and are 18 or older now?",
+        sub_questions=["minor turned major"],
+        config=cfg,
+    )
+
+    assert len(seen_sys_prompts) == 1
+    assert "UCIC and CUSTOMER_NAME" in seen_sys_prompts[0]
+    assert "count" in seen_sys_prompts[0].lower()
+    assert res.coverage == "full"
+    assert res.data_question is not None
+    assert "UCIC" in res.data_question and "CUSTOMER_NAME" in res.data_question
+    assert list(res.dataframe.columns) == ["UCIC", "CUSTOMER_NAME"]
+    assert len(res.dataframe) == 131
+
+
+def test_h04_relative_interval_and_numeric_param_retry_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H04 retries once when numeric parameter 10 is missing from data_question, then uses relative interval."""
+    cfg = _test_config()
+    chunks = [
+        {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "Periodic updation of KYC shall be carried out at least once in every ten years for low risk customers.",
+            "dense_score": 0.91,
+            "refs": [],
+        }
+    ]
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_excerpts",
+        lambda *args, **kwargs: {
+            "chunks_used": chunks,
+            "retrieved": chunks,
+            "best_dense_score": 0.91,
+            "concept_term": None,
+            "coverage": "ok",
+            "related_sections": [],
+            "no_coverage_answer": "",
+        },
+    )
+
+    extract_prompts: list[str] = []
+    extract_replies = iter(
+        [
+            # Attempt 1: erroneously invents a fixed calendar date and omits numeric param 10.
+            json.dumps(
+                {
+                    "coverage": "full",
+                    "rules": [
+                        {
+                            "para_path": "42(1)",
+                            "statement": "Low-risk customers require periodic KYC updation every 10 years.",
+                            "parameters": {"low_risk_years": 10},
+                        }
+                    ],
+                    "data_question": (
+                        "How many low-risk senior citizens (RISK_CATEGORY = 'L', SENIOR_CITIZEN_FLAG IN ('S', 'SS')) "
+                        "have LAST_KYC_UPDATE_DATE before 2016-01-01?"
+                    ),
+                    "assumptions": ["SENIOR_CITIZEN_FLAG IN ('S', 'SS') identifies senior citizens."],
+                    "missing_data": [],
+                }
+            ),
+            # Attempt 2 (retry): uses relative interval with 10 years before today.
+            json.dumps(
+                {
+                    "coverage": "full",
+                    "rules": [
+                        {
+                            "para_path": "42(1)",
+                            "statement": "Low-risk customers require periodic KYC updation every 10 years.",
+                            "parameters": {"low_risk_years": 10},
+                        }
+                    ],
+                    "data_question": (
+                        "How many customers with RISK_CATEGORY L and SENIOR_CITIZEN_FLAG IN ('S', 'SS') "
+                        "have LAST_KYC_UPDATE_DATE more than 10 years before today?"
+                    ),
+                    "assumptions": ["SENIOR_CITIZEN_FLAG IN ('S', 'SS') identifies senior citizens."],
+                    "missing_data": [],
+                }
+            ),
+        ]
+    )
+
+    def fake_extract(system_prompt: str, user_prompt: str, **kwargs: Any) -> str:
+        assert "never invent a fixed calendar date" in system_prompt.lower()
+        extract_prompts.append(user_prompt)
+        return next(extract_replies)
+
+    monkeypatch.setattr("chat.hybrid.generate", fake_extract)
+    monkeypatch.setattr(
+        "pipeline.sql_generator.generate",
+        lambda *args, **kwargs: (
+            "SELECT COUNT(*) AS overdue_low_risk_seniors FROM customer "
+            "WHERE RISK_CATEGORY = 'L' AND SENIOR_CITIZEN_FLAG IN ('S', 'SS') "
+            "AND ((strftime('%Y','now') - strftime('%Y',LAST_KYC_UPDATE_DATE)) - (strftime('%m-%d','now') < strftime('%m-%d',LAST_KYC_UPDATE_DATE))) >= 10"
+        ),
+    )
+    monkeypatch.setattr(
+        "pipeline.explainer.generate",
+        lambda *args, **kwargs: "37 low-risk senior citizens are overdue for periodic KYC updation.",
+    )
+    monkeypatch.setattr("pipeline.charts.generate", lambda *args, **kwargs: '{"chart": "none"}')
+
+    res = run_hybrid(
+        standalone_question="How many low-risk senior citizen customers are overdue for periodic KYC updation?",
+        sub_questions=["periodic KYC updation low risk 10 years"],
+        config=cfg,
+    )
+
+    # Retried exactly once with validation feedback mentioning missing parameter 10.
+    assert len(extract_prompts) == 2
+    assert "10" in extract_prompts[1]
+    assert "relative to today" in extract_prompts[1].lower()
+    assert res.coverage == "full"
+    assert res.data_question is not None and "10 years before today" in res.data_question
+    assert int(res.dataframe.iloc[0, 0]) == 37
+
+
+def test_h06_coverage_none_still_checks_missing_column(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H06 sets missing_data naming credit score even when rule coverage is 'none' (retrieval or extractor)."""
+    cfg = _test_config()
+
+    # Case A: retrieval coverage is 'none' (low score).
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_excerpts",
+        lambda *args, **kwargs: {
+            "chunks_used": [],
+            "retrieved": [],
+            "best_dense_score": 0.12,
+            "concept_term": None,
+            "coverage": "none",
+            "related_sections": [],
+            "no_coverage_answer": "The Directions do not give a direct answer to this.",
+        },
+    )
+
+    res_low = run_hybrid(
+        standalone_question="How many customers have a credit score below 600?",
+        sub_questions=["credit score KYC"],
+        config=cfg,
+    )
+    assert res_low.coverage == "none"
+    assert res_low.sql is None
+    assert len(res_low.missing_data) >= 1
+    assert any("credit score" in m.lower() for m in res_low.missing_data)
+    assert "**Missing Data:**" in res_low.answer
+    assert "credit score" in res_low.answer.lower()
+
+    # Case B: retrieval succeeds, but extractor returns coverage='none' and empty missing_data.
+    chunks = _sample_chunks()
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_excerpts",
+        lambda *args, **kwargs: {
+            "chunks_used": chunks,
+            "retrieved": chunks,
+            "best_dense_score": 0.70,
+            "concept_term": None,
+            "coverage": "ok",
+            "related_sections": [],
+            "no_coverage_answer": "",
+        },
+    )
+    monkeypatch.setattr(
+        "chat.hybrid.generate",
+        lambda *args, **kwargs: json.dumps(
+            {
+                "coverage": "none",
+                "rules": [],
+                "data_question": None,
+                "assumptions": [],
+                "missing_data": [],
+            }
+        ),
+    )
+
+    res_ext = run_hybrid(
+        standalone_question="How many customers have a credit score below 600?",
+        sub_questions=["credit score KYC"],
+        config=cfg,
+    )
+    assert res_ext.coverage == "none"
+    assert res_ext.sql is None
+    assert len(res_ext.missing_data) >= 1
+    assert any("credit score" in m.lower() for m in res_ext.missing_data)
+    assert "**Missing Data:**" in res_ext.answer
+    assert "credit score" in res_ext.answer.lower()
+
+
