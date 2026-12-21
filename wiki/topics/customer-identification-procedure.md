@@ -6,6 +6,8 @@ sources:
   - Para 21
 related:
   - sources/chapter-v-customer-identification-procedure-cip.md
+  - topics/individual-cdd-documents-and-aadhaar.md
+  - topics/digital-kyc-process.md
   - topics/third-party-cdd-reliance.md
   - topics/customer-acceptance-policy.md
   - topics/ucic-level-cdd-and-verification.md

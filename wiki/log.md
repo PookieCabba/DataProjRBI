@@ -70,3 +70,31 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] ingest | Existing Customer PAN or Form No. 60 Submission
 
 - Created [topics/existing-customer-pan-or-form-60.md](topics/existing-customer-pan-or-form-60.md) from `Para 43` (p. 46).
+
+## [2026-12-21] ingest | Individual CDD Documents, Aadhaar, and Inter-Branch Validity
+
+- Created [topics/individual-cdd-documents-and-aadhaar.md](topics/individual-cdd-documents-and-aadhaar.md) from `Para 23(1)`–`Para 23(6)(v)` and `Para 29` (pp. 26–28, 37).
+
+## [2026-12-21] ingest | Digital KYC Process
+
+- Created [topics/digital-kyc-process.md](topics/digital-kyc-process.md) from `Para 24(1)`–`Para 24(14)` (pp. 28–30).
+
+## [2026-12-21] ingest | Aadhaar OTP Non-Face-to-Face Accounts
+
+- Created [topics/aadhaar-otp-non-face-to-face-accounts.md](topics/aadhaar-otp-non-face-to-face-accounts.md) from `Para 25(1)`–`Para 25(9)` (pp. 30–31).
+
+## [2026-12-21] ingest | V-CIP Scope, Infrastructure, and Record Management
+
+- Created [topics/vcip-scope-and-infrastructure.md](topics/vcip-scope-and-infrastructure.md) from `Para 26`, `Para 27(1)(i)`–`Para 27(1)(ix)`, and `Para 27(3)` (pp. 31–33, 35).
+
+## [2026-12-21] ingest | V-CIP Procedure and Operational Controls
+
+- Created [topics/vcip-procedure-and-controls.md](topics/vcip-procedure-and-controls.md) from `Para 27(2)(i)`–`Para 27(2)(xvi)` (pp. 33–35).
+
+## [2026-12-21] ingest | Small Accounts
+
+- Created [topics/small-accounts.md](topics/small-accounts.md) from `Para 28(1)`–`Para 28(4)(ix)` (pp. 36–37).
+
+## [2026-12-21] update | Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
+
+- Updated [sources/chapter-vi-customer-due-diligence-cdd-procedure.md](sources/chapter-vi-customer-due-diligence-cdd-procedure.md) to cover Section A (`Para 23(1)`–`Para 29`, pp. 26–37) alongside Section E (`Para 39`–`Para 43`, pp. 41–46), and updated `wiki/index.md` and `related` cross-links.

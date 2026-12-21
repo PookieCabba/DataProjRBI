@@ -6,6 +6,7 @@ sources:
   - Para 43
 related:
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
+  - topics/individual-cdd-documents-and-aadhaar.md
   - topics/ucic-level-cdd-and-verification.md
   - topics/periodic-kyc-updation.md
 updated: 2026-12-21

@@ -24,6 +24,9 @@ related:
   - sources/chapter-vi-customer-due-diligence-cdd-procedure.md
   - sources/chapter-iv-risk-management.md
   - sources/chapter-iii-customer-acceptance-policy.md
+  - topics/individual-cdd-documents-and-aadhaar.md
+  - topics/aadhaar-otp-non-face-to-face-accounts.md
+  - topics/vcip-scope-and-infrastructure.md
   - topics/risk-categorisation-of-customers.md
   - topics/customer-acceptance-policy.md
   - topics/minor-becoming-major-kyc.md
