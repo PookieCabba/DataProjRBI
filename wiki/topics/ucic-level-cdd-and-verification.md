@@ -12,6 +12,7 @@ related:
   - sources/chapter-iii-customer-acceptance-policy.md
   - topics/customer-acceptance-policy.md
   - topics/customer-identification-procedure.md
+  - topics/existing-customer-pan-or-form-60.md
 updated: 2026-12-21
 ---
 

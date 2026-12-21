@@ -46,3 +46,27 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] update | Periodic Updation of KYC
 
 - Linked [topics/periodic-kyc-updation.md](topics/periodic-kyc-updation.md) to newly ingested Chapters III–IV pages (`related` frontmatter) and updated `wiki/index.md`.
+
+## [2026-12-21] ingest | Chapter VI – Customer Due Diligence (CDD) Procedure (Source Summary)
+
+- Created [sources/chapter-vi-customer-due-diligence-cdd-procedure.md](sources/chapter-vi-customer-due-diligence-cdd-procedure.md) covering Section E (On-going Due Diligence, `Para 39`–`Para 43`, pp. 41–46); noted that Sections A–D and F will be added later.
+
+## [2026-12-21] update | Periodic Updation of KYC
+
+- Extended [topics/periodic-kyc-updation.md](topics/periodic-kyc-updation.md) with all Section E periodic updation provisions (`Para 42(1)`–`Para 42(7)`, pp. 42–46) and added `## Data mapping`.
+
+## [2026-12-21] ingest | Ongoing Transaction Monitoring and Risk Review
+
+- Created [topics/ongoing-transaction-monitoring.md](topics/ongoing-transaction-monitoring.md) from `Para 39`–`Para 41` (pp. 41–42).
+
+## [2026-12-21] ingest | Minors Becoming Major — KYC Requirements
+
+- Created [topics/minor-becoming-major-kyc.md](topics/minor-becoming-major-kyc.md) from `Para 42(3)(v)` (pp. 43–44) with `DOB_DOI`, `CUSTOMER_CREATION_DATE`, `MINOR_FLAG`, and `LAST_KYC_UPDATE_DATE` data mapping.
+
+## [2026-12-21] ingest | Periodic KYC Due Notices and Reminders
+
+- Created [topics/periodic-kyc-due-notices.md](topics/periodic-kyc-due-notices.md) from `Para 42(7)` (pp. 45–46).
+
+## [2026-12-21] ingest | Existing Customer PAN or Form No. 60 Submission
+
+- Created [topics/existing-customer-pan-or-form-60.md](topics/existing-customer-pan-or-form-60.md) from `Para 43` (p. 46).
