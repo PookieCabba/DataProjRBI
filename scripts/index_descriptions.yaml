@@ -37,6 +37,7 @@ files:
   eval/bank/conversations.jsonl: 60 three-turn analyst follow-up conversations with gold SQL and result ops.
   eval/bank/llm_cache.sqlite: On-disk SQLite cache of LLM replies used by run_bank_eval.py.
   eval/failures.jsonl: Failure records emitted by the latest bank evaluation run.
+  eval/rules_compare.csv: Per-question CSV metrics emitted by eval/run_rules_compare.py.
 
   # Scripts metadata
   scripts/index_descriptions.yaml: Fallback file descriptions and folder summaries for INDEX.md generation.

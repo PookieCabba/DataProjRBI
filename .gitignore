@@ -15,3 +15,4 @@ frontend/.angular/
 
 eval/bank/llm_cache.sqlite
 eval/hybrid_llm_cache.sqlite
+eval/rules_llm_cache.sqlite

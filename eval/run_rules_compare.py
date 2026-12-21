@@ -28,13 +28,14 @@ from chat.context import estimate_tokens
 import chat.wiki_answerer as wiki_answerer_mod
 from chat.wiki_answerer import get_rules_answer
 from config import Config, load_config
-from eval.run_bank_eval import BudgetExhaustedError, DiskLLMCache
+from eval.run_bank_eval import BudgetExhaustedError, CacheMissInRescoreError, DiskLLMCache
 import llm.client as llm_client_mod
 import rag.answerer as rag_answerer_mod
 
 DEFAULT_QUESTIONS_PATH = ROOT / "eval" / "rag_questions.json"
 DEFAULT_REPORT_PATH = ROOT / "eval" / "rules_compare_report.md"
 DEFAULT_CSV_PATH = ROOT / "eval" / "rules_compare.csv"
+DEFAULT_CHUNKS_PATH = ROOT / "data" / "circular" / "chunks.jsonl"
 VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag")
 
 _PARA_PREFIX_RE = re.compile(r"^(?:paragraphs?|paras?)\.?\s+", re.IGNORECASE)
@@ -69,12 +70,58 @@ def para_prefix_matches(expected: str, cited: str) -> bool:
     return cit.startswith((f"{exp}(", f"{exp}.", f"{exp}-", f"{exp} "))
 
 
+def load_chunk_para_paths(chunks_path: Path = DEFAULT_CHUNKS_PATH) -> set[str]:
+    """Load all valid ``para_path`` values from ``chunks.jsonl``."""
+    if not chunks_path.exists():
+        return set()
+    paths: set[str] = set()
+    with chunks_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            para_path = normalize_para(str(rec.get("para_path") or ""))
+            if para_path:
+                paths.add(para_path)
+    return paths
+
+
+def normalize_expected_para_to_chunk(expected: str, valid_chunk_paras: set[str]) -> str:
+    """Map an expected para to the longest chunk para_path that equals or prefix-contains it."""
+    exp = normalize_para(expected)
+    if not exp or not valid_chunk_paras or exp in valid_chunk_paras:
+        return exp
+    parents = [p for p in valid_chunk_paras if para_prefix_matches(p, exp)]
+    if parents:
+        return max(parents, key=len)
+    return exp
+
+
+def normalize_expected_paras(
+    expected_paras: list[str],
+    valid_chunk_paras: set[str],
+) -> list[str]:
+    """Normalise each expected para to its containing chunk and de-duplicate preserving order."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in expected_paras:
+        norm = normalize_expected_para_to_chunk(raw, valid_chunk_paras)
+        if norm and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+    return out
+
+
 def score_para_recall_precision(
     expected_paras: list[str],
     cited_paras: list[str],
+    valid_chunk_paras: set[str] | None = None,
 ) -> tuple[float | None, float | None]:
     """Compute (recall, precision) with prefix matching; returns (None, None) when expected_paras is empty."""
-    norm_expected = [normalize_para(p) for p in expected_paras if normalize_para(p)]
+    if valid_chunk_paras:
+        norm_expected = normalize_expected_paras(expected_paras, valid_chunk_paras)
+    else:
+        norm_expected = [normalize_para(p) for p in expected_paras if normalize_para(p)]
     norm_cited = [normalize_para(p) for p in cited_paras if normalize_para(p)]
 
     if not norm_expected:
@@ -118,13 +165,17 @@ class RulesEvalTracker:
         budget: int | None = None,
         cache: DiskLLMCache | None = None,
         delay_seconds: float = 0.0,
+        cache_only: bool = False,
     ) -> None:
         self.budget = budget
         self.cache = cache
         self.delay_seconds = max(0.0, float(delay_seconds))
+        self.cache_only = cache_only
         self.live_calls = 0
         self.cache_hits = 0
+        self.skipped_uncached = 0
         self.budget_exhausted = False
+        self.rescore_missed = False
 
         # Per-question counters reset before each item.
         self.item_live_calls = 0
@@ -137,6 +188,7 @@ class RulesEvalTracker:
         self.item_cache_hits = 0
         self.item_prompt_tokens = 0
         self.item_completion_tokens = 0
+        self.rescore_missed = False
 
 
 @contextmanager
@@ -168,6 +220,10 @@ def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
                 tracker.item_prompt_tokens += p_tok
                 tracker.item_completion_tokens += c_tok
                 return cached_reply
+
+        if tracker.cache_only:
+            tracker.rescore_missed = True
+            raise CacheMissInRescoreError("Prompt not found in LLM cache during --rescore.")
 
         if tracker.budget is not None and tracker.live_calls >= tracker.budget:
             tracker.budget_exhausted = True
@@ -335,6 +391,10 @@ def render_report(
         f"- **Questions planned:** {len(questions)}",
         f"- **Live LLM calls:** {tracker.live_calls} | **Cache hits:** {tracker.cache_hits}",
     ]
+    if tracker.cache_only:
+        lines.append(
+            f"- **Mode:** `--rescore` (cache-only; skipped {tracker.skipped_uncached} uncached item(s))"
+        )
     if partial:
         lines.append(
             f"- **Status:** PARTIAL REPORT — stopped cleanly before exceeding `--budget {tracker.budget}` live LLM calls."
@@ -348,7 +408,7 @@ def render_report(
 
     lines.append("## Per-Question Comparison")
     lines.append("")
-    header_cols = ["ID", "Question", "Ans", "Expected Paras"]
+    header_cols = ["ID", "Question", "Ans", "Expected Paras", "Normalised Expected"]
     for m in modes:
         header_cols.extend([f"{m} Recall", f"{m} Prec", f"{m} Cov", f"{m} Tok"])
     lines.append("| " + " | ".join(header_cols) + " |")
@@ -365,8 +425,10 @@ def render_report(
         if len(q_short) > 70:
             q_short = q_short[:67] + "..."
         exp_str = ", ".join(q.get("expected_paras") or []) or "—"
+        first_rec = next(iter(q_modes.values()))
+        norm_exp_str = ", ".join(first_rec.get("normalized_expected_paras") or []) or "—"
         ans_flag = "Y" if q.get("answerable", True) else "N"
-        row_cells = [str(qid), q_short, ans_flag, exp_str]
+        row_cells = [str(qid), q_short, ans_flag, exp_str, norm_exp_str]
         recalls_for_q: list[float] = []
         for m in modes:
             rec = q_modes.get(m)
@@ -401,6 +463,10 @@ def render_report(
             lines.append("")
             lines.append(f"**Question:** {q['question']}")
             lines.append(f"**Expected Paras:** {', '.join(q.get('expected_paras') or []) or 'None'}")
+            first_rec = next(iter(q_modes.values()))
+            lines.append(
+                f"**Normalised Expected Paras:** {', '.join(first_rec.get('normalized_expected_paras') or []) or 'None'}"
+            )
             lines.append("")
             for m in modes:
                 rec = q_modes.get(m)
@@ -431,6 +497,7 @@ def write_csv(rows: list[dict[str, Any]], csv_path: Path) -> None:
         "answerable",
         "question",
         "expected_paras",
+        "normalized_expected_paras",
         "cited_paras",
         "coverage",
         "reason",
@@ -456,6 +523,9 @@ def write_csv(rows: list[dict[str, Any]], csv_path: Path) -> None:
                     "answerable": r["answerable"],
                     "question": r["question"],
                     "expected_paras": ";".join(r["expected_paras"]),
+                    "normalized_expected_paras": ";".join(
+                        r.get("normalized_expected_paras") or r["expected_paras"]
+                    ),
                     "cited_paras": ";".join(r["cited_paras"]),
                     "coverage": r["coverage"],
                     "reason": r["reason"],
@@ -486,16 +556,25 @@ def run_comparison(
     delay: float = 0.0,
     budget: int | None = None,
     llm_cache_path: Path | None = None,
+    chunks_path: Path = DEFAULT_CHUNKS_PATH,
+    rescore: bool = False,
 ) -> dict[str, Any]:
     """Run the rules comparison across ``questions`` and ``modes`` and write report + CSV."""
-    planned_calls = len(questions) * len(modes)
+    planned_calls = 0 if rescore else len(questions) * len(modes)
     print(
-        f"Planned LLM calls: ~{planned_calls} "
-        f"({len(questions)} question(s) x {len(modes)} mode(s): {', '.join(modes)})"
+        f"Planned live LLM calls: ~{planned_calls} "
+        f"({len(questions)} question(s) x {len(modes)} mode(s): {', '.join(modes)}"
+        f"{', --rescore cache-only' if rescore else ''})"
     )
 
+    valid_chunk_paras = load_chunk_para_paths(chunks_path)
     cache = DiskLLMCache(llm_cache_path) if llm_cache_path is not None else None
-    tracker = RulesEvalTracker(budget=budget, cache=cache, delay_seconds=delay)
+    tracker = RulesEvalTracker(
+        budget=budget,
+        cache=cache,
+        delay_seconds=delay,
+        cache_only=rescore,
+    )
     rows: list[dict[str, Any]] = []
     partial = False
 
@@ -506,6 +585,7 @@ def run_comparison(
                 q_text = str(q["question"])
                 sub_qs = list(q.get("sub_questions") or []) or None
                 expected_paras = [str(p) for p in (q.get("expected_paras") or [])]
+                norm_expected_paras = normalize_expected_paras(expected_paras, valid_chunk_paras)
                 answerable = bool(q.get("answerable", True))
 
                 for mode in modes:
@@ -525,18 +605,26 @@ def run_comparison(
                         tracker.budget_exhausted = True
                         partial = True
                         break
+                    except CacheMissInRescoreError:
+                        tracker.skipped_uncached += 1
+                        continue
                     latency_ms = (time.perf_counter() - t0) * 1000.0
 
                     if tracker.budget_exhausted:
                         partial = True
                         break
+                    if tracker.rescore_missed:
+                        tracker.skipped_uncached += 1
+                        continue
 
                     cited_paras = [
                         str(c.get("para_path", "")).strip()
                         for c in (res.get("citations") or [])
                         if isinstance(c, dict) and str(c.get("para_path", "")).strip()
                     ]
-                    recall, precision = score_para_recall_precision(expected_paras, cited_paras)
+                    recall, precision = score_para_recall_precision(
+                        norm_expected_paras, cited_paras
+                    )
                     unans_pass = score_unanswerable(
                         answerable=answerable,
                         coverage=str(res.get("coverage") or "none"),
@@ -549,6 +637,7 @@ def run_comparison(
                             "answerable": answerable,
                             "question": q_text,
                             "expected_paras": expected_paras,
+                            "normalized_expected_paras": norm_expected_paras,
                             "cited_paras": cited_paras,
                             "coverage": str(res.get("coverage") or "none"),
                             "reason": str(res.get("reason") or ""),
@@ -594,6 +683,7 @@ def run_comparison(
         "partial": partial,
         "live_calls": tracker.live_calls,
         "cache_hits": tracker.cache_hits,
+        "skipped_uncached": tracker.skipped_uncached,
         "report_path": report_path,
         "csv_path": csv_path,
     }
@@ -634,6 +724,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to SQLite disk LLM cache (reuses DiskLLMCache from run_bank_eval.py).",
     )
     parser.add_argument(
+        "--rescore",
+        action="store_true",
+        help="Re-score from --llm-cache only (zero live LLM calls; skip uncached items).",
+    )
+    parser.add_argument(
+        "--chunks",
+        type=Path,
+        default=DEFAULT_CHUNKS_PATH,
+        help=f"Path to chunks.jsonl for expected-para normalization (default: {DEFAULT_CHUNKS_PATH}).",
+    )
+    parser.add_argument(
         "--questions",
         type=Path,
         default=DEFAULT_QUESTIONS_PATH,
@@ -670,6 +771,8 @@ def main(argv: list[str] | None = None) -> int:
         delay=args.delay,
         budget=args.budget,
         llm_cache_path=args.llm_cache,
+        chunks_path=args.chunks,
+        rescore=args.rescore,
     )
     return 0
 

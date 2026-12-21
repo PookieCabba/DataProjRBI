@@ -87,7 +87,7 @@ SQLite database connection, schema introspection, and synthetic seeding scripts.
 
 Evaluation question banks, harnesses, stress tests, and generated reports.
 
-- `eval/*_report*.md` - Generated evaluation Markdown reports (6 files)
+- `eval/*_report*.md` - Generated evaluation Markdown reports (7 files)
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
 - `eval/bank/questions.jsonl` - 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
@@ -96,6 +96,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
 - `eval/router_questions.json` - Labeled questions for evaluating chat route classification.
+- `eval/rules_compare.csv` - Per-question CSV metrics emitted by eval/run_rules_compare.py.
 - `eval/run_answer_eval.py` - Run rag.answerer on eval/rag_questions.json and write eval/answer_report.md for manual review.
 - `eval/run_bank_eval.py` - Evaluate the NL2SQL data pipeline against eval/bank/questions.jsonl or conversations.jsonl.
 - `eval/run_hybrid_eval.py` - Evaluate the hybrid ('both' route) pipeline against eval/hybrid_questions.json.
