@@ -263,6 +263,8 @@ Pytest unit and integration test suite.
 - `wiki/data/retention-deadlines-and-thresholds.md` - Record Retention Periods, Reporting Deadlines, and Operational Thresholds (Chapters VII–X)
 - `wiki/index.md` - Wiki Index
 - `wiki/log.md` - Wiki Log
+- `wiki/sources/annex-i.md` - Annex-I – UAPA Section 51A Implementation Order (Source Summary)
+- `wiki/sources/annex-ii.md` - Annex-II – WMD Act Section 12A Implementation Order (Source Summary)
 - `wiki/sources/chapter-i-preliminary.md` - Chapter I – Preliminary (Source Summary)
 - `wiki/sources/chapter-ii-general.md` - Chapter II – General (Source Summary)
 - `wiki/sources/chapter-iii-customer-acceptance-policy.md` - Chapter III – Customer Acceptance Policy (Source Summary)
@@ -306,6 +308,8 @@ Pytest unit and integration test suite.
 - `wiki/topics/sole-proprietary-firms-cdd.md` - CDD Measures for Sole Proprietary Firms
 - `wiki/topics/third-party-cdd-reliance.md` - Reliance on Third-Party Customer Due Diligence
 - `wiki/topics/tipping-off-and-str-escalation.md` - Tipping-Off Safeguards and STR Escalation
+- `wiki/topics/uapa-section-51a-bank-freezing-and-unfreezing.md` - UAPA Section 51A Bank Freezing, Exemptions, and Unfreezing Procedure
 - `wiki/topics/ucic-level-cdd-and-verification.md` - UCIC-Level CDD and Statutory Verification Controls
 - `wiki/topics/vcip-procedure-and-controls.md` - V-CIP Procedure and Operational Controls
 - `wiki/topics/vcip-scope-and-infrastructure.md` - V-CIP Scope, Infrastructure, and Record Management
+- `wiki/topics/wmd-section-12a-bank-freezing-and-unfreezing.md` - WMD Act Section 12A Bank Freezing, Exemptions, and Unfreezing Procedure

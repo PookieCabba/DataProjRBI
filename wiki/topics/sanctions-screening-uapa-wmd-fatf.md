@@ -23,8 +23,12 @@ sources:
   - Para 62
 related:
   - sources/chapter-ix-international-agreements-and-sanctions.md
+  - sources/annex-i.md
+  - sources/annex-ii.md
   - data/definitions.md
   - data/retention-deadlines-and-thresholds.md
+  - topics/uapa-section-51a-bank-freezing-and-unfreezing.md
+  - topics/wmd-section-12a-bank-freezing-and-unfreezing.md
   - topics/ucic-level-cdd-and-verification.md
   - topics/correspondent-banking-and-wire-transfers.md
 updated: 2026-12-21

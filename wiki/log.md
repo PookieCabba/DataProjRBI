@@ -198,3 +198,23 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] ingest | Chapters VII–XI Source Summaries
 
 - Created [sources/chapter-vii-record-management.md](sources/chapter-vii-record-management.md), [sources/chapter-viii-reporting-requirements-to-fiu-ind.md](sources/chapter-viii-reporting-requirements-to-fiu-ind.md), [sources/chapter-ix-international-agreements-and-sanctions.md](sources/chapter-ix-international-agreements-and-sanctions.md), [sources/chapter-x-other-instructions.md](sources/chapter-x-other-instructions.md), and [sources/chapter-xi-repeal-and-other-provisions.md](sources/chapter-xi-repeal-and-other-provisions.md), and updated `wiki/index.md` and `related` cross-links.
+
+## [2026-12-21] ingest | Annex-I – UAPA Section 51A Implementation Order (Source Summary)
+
+- Created [sources/annex-i.md](sources/annex-i.md) covering the MHA CTCR Division Order dated February 2, 2021 (pp. 77–90).
+
+## [2026-12-21] ingest | Annex-II – WMD Act Section 12A Implementation Order (Source Summary)
+
+- Created [sources/annex-ii.md](sources/annex-ii.md) covering the Ministry of Finance (Department of Revenue) Order dated September 1, 2023 (pp. 91–103).
+
+## [2026-12-21] ingest | UAPA Section 51A Bank Freezing, Exemptions, and Unfreezing Procedure
+
+- Created [topics/uapa-section-51a-bank-freezing-and-unfreezing.md](topics/uapa-section-51a-bank-freezing-and-unfreezing.md) from Annex-I (pp. 78–88).
+
+## [2026-12-21] ingest | WMD Act Section 12A Bank Freezing, Exemptions, and Unfreezing Procedure
+
+- Created [topics/wmd-section-12a-bank-freezing-and-unfreezing.md](topics/wmd-section-12a-bank-freezing-and-unfreezing.md) from Annex-II (pp. 92–102).
+
+## [2026-12-21] update | Record Retention Periods, Reporting Deadlines, and Operational Thresholds
+
+- Added Annex-I and Annex-II timelines to [data/retention-deadlines-and-thresholds.md](data/retention-deadlines-and-thresholds.md), updated cross-links in [topics/sanctions-screening-uapa-wmd-fatf.md](topics/sanctions-screening-uapa-wmd-fatf.md), and updated `wiki/index.md`.
