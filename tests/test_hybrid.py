@@ -617,3 +617,24 @@ def test_h06_coverage_none_still_checks_missing_column(monkeypatch: pytest.Monke
     assert "credit score" in res_ext.answer.lower()
 
 
+def test_h01_glossary_and_extraction_prompt_minor_at_opening_guidance() -> None:
+    """Glossary and rule-extraction prompt guide 'age at account opening' and warn against MINOR_FLAG."""
+    from chat.hybrid import RULE_EXTRACTION_SYSTEM_PROMPT_TEMPLATE
+    from llm.prompts import load_glossary
+
+    glossary_text = load_glossary()
+    assert "Age at account opening / minor at opening" in glossary_text
+    assert (
+        "(strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) "
+        "- (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))"
+    ) in glossary_text
+    assert "CUST_GENDER <> 'O'" in glossary_text
+    assert "MINOR_FLAG" in glossary_text and "SENIOR_CITIZEN_FLAG" in glossary_text
+    assert "status TODAY" in glossary_text
+    assert "at the time of account opening" in glossary_text
+
+    assert "age at account opening" in RULE_EXTRACTION_SYSTEM_PROMPT_TEMPLATE
+    assert "MINOR_FLAG" in RULE_EXTRACTION_SYSTEM_PROMPT_TEMPLATE
+
+
+
