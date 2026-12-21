@@ -1,0 +1,72 @@
+# Chapter XI – Repeal and Other Provisions
+
+> Exported from RAG chunk store | Chunks: 4 | Pages: pp. 75-76
+
+---
+
+## Para 80
+
+- **Para path:** Para 80
+- **Pages:** p. 75
+- **Chunk ID:** chunk_0298
+- **Section:** A. Repeal and saving
+
+80. With the issue of these Directions, the existing Directions, instructions, and
+guidelines relating to Know Your Customer as applicable to Commercial Banks stand
+repealed, as communicated vide circular DOR.RRC.REC.302/33-01-010/2025-26
+dated November 28, 2025. The Directions, instructions, and guidelines repealed prior
+to the issuance of these Directions shall continue to remain repealed.
+
+---
+
+## Para 81
+
+- **Para path:** Para 81
+- **Pages:** p. 75
+- **Chunk ID:** chunk_0299
+- **Section:** A. Repeal and saving
+
+81. Notwithstanding such repeal, any action taken or purported to have been taken, or
+initiated under the repealed Directions, instructions, or guidelines shall continue to be
+governed by the provisions thereof. All approvals or acknowledgments granted under
+these repealed lists shall be deemed as governed by these Directions. Further, the
+repeal of these directions, instructions, or guidelines shall not in any way prejudicially
+affect:
+(1) any right, obligation or liability acquired, accrued, or incurred thereunder;
+(2) any penalty, forfeiture, or punishment incurred in respect of any contravention
+committed thereunder;
+(3) any investigation, legal proceeding, or remedy in respect of any such right,
+privilege, obligation, liability, penalty, forfeiture, or punishment as aforesaid; and any
+such investigation, legal proceedings or remedy may be instituted, continued, or
+enforced and any such penalty, forfeiture or punishment may be imposed as if those
+directions, instructions, or guidelines had not been repealed.
+
+---
+
+## Para 82
+
+- **Para path:** Para 82
+- **Pages:** p. 75
+- **Chunk ID:** chunk_0300
+- **Section:** B. Application of other laws not barred
+
+82. The provisions of these Directions shall be in addition to, and not in derogation of
+the provisions of any other laws, rules, regulations, or directions, for the time being in
+force.
+
+---
+
+## Para 83
+
+- **Para path:** Para 83
+- **Pages:** pp. 75-76
+- **Chunk ID:** chunk_0301
+- **Section:** C. Interpretation
+
+83. For the purpose of giving effect to the provisions of these Directions or in order to
+remove any difficulties in the application or interpretation of the provisions of these
+Directions, the RBI may, if it considers necessary, issue necessary clarifications in
+respect of any matter covered herein and the interpretation of any provision of these
+Directions given by the RBI shall be final and binding.
+(R Sathish)
+Chief General Manager

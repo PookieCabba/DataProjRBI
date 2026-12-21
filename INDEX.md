@@ -55,6 +55,20 @@ Multi-turn chat router, session state, context builder, and orchestrator.
 Local SQLite customer schema dictionary and RBI KYC circular source artifacts.
 
 - `data/circular/chunks.jsonl` - Chunked circular paragraphs with metadata for vector indexing.
+- `data/circular/chunks/annex-i.md` - Annex-I
+- `data/circular/chunks/annex-ii.md` - Annex-II
+- `data/circular/chunks/chapter-i-preliminary.md` - Chapter I – Preliminary
+- `data/circular/chunks/chapter-ii-general.md` - Chapter II – General
+- `data/circular/chunks/chapter-iii-customer-acceptance-policy.md` - Chapter III – Customer Acceptance Policy
+- `data/circular/chunks/chapter-iv-risk-management.md` - Chapter IV – Risk Management
+- `data/circular/chunks/chapter-ix-requirements-obligations-under-international-agreements-communications-from-international-agencies.md` - Chapter IX – Requirements/obligations under International Agreements - Communications from International Agencies
+- `data/circular/chunks/chapter-v-customer-identification-procedure-cip.md` - Chapter V – Customer Identification Procedure (CIP)
+- `data/circular/chunks/chapter-vi-customer-due-diligence-cdd-procedure.md` - Chapter VI – Customer Due Diligence (CDD) Procedure
+- `data/circular/chunks/chapter-vii-record-management.md` - Chapter VII – Record Management
+- `data/circular/chunks/chapter-viii-reporting-requirements-to-financial-intelligence-unit-india.md` - Chapter VIII – Reporting Requirements to Financial Intelligence Unit – India
+- `data/circular/chunks/chapter-x-other-instructions.md` - Chapter X – Other Instructions
+- `data/circular/chunks/chapter-xi-repeal-and-other-provisions.md` - Chapter XI – Repeal and Other Provisions
+- `data/circular/chunks/introduction.md` - Introduction
 - `data/circular/kyc_directions_2025.pdf` - Source RBI Master Direction on KYC (2025) PDF document.
 - `data/circular/pages.jsonl` - Extracted per-page text records from the RBI KYC circular PDF.
 - `data/customer_data_dictionary.csv` - Column definitions, enumerations, and MDA remarks for the customer table.
@@ -198,11 +212,13 @@ RBI KYC circular PDF extraction, chunking, indexing, retrieval, and grounded ans
 Standalone developer utility and index-generation scripts.
 
 - `scripts/build_index.py` - Generate INDEX.md at the repository root listing project files and one-line descriptions.
+- `scripts/export_chunks.py` - Export the RAG JSONL chunk store as plain-text Markdown files grouped by chapter.
 - `scripts/index_descriptions.yaml` - Fallback file descriptions and folder summaries for INDEX.md generation.
 - `scripts/test_charts.py` - Test script for pipeline.charts with 3 hand-made DataFrames.
 - `scripts/test_explainer.py` - Test script for pipeline.explainer using a hand-made DataFrame.
 - `scripts/test_llm.py` - Minimal smoke test for llm.client.generate.
 - `scripts/test_sql_gen.py` - Test script for NL-to-SQL generation across 8 varied sample questions.
+- `scripts/wiki_lint.py` - Static linter for the Karpathy-style LLM Wiki under ``wiki/``.
 
 ## tests
 
@@ -220,6 +236,7 @@ Pytest unit and integration test suite.
 - `tests/test_data_followups.py` - Mocked unit tests for data follow-ups (state, router, orchestrator).
 - `tests/test_db_seed_and_schema.py` - Pytest suite for db.seed, db.schema, and customer_data_dictionary.csv (Step 2D-0).
 - `tests/test_error_handling.py` - Mocked unit tests for LLM error classification, 3s single retry, no history pollution, and 140-char excerpts.
+- `tests/test_export_chunks.py` - Tests for scripts/export_chunks.py.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
 - `tests/test_hybrid.py` - Mock-LLM unit and orchestrator tests for Step 2D-1 (chat/hybrid.py and 'both' route).
 - `tests/test_hybrid_eval.py` - Mock-LLM pytest suite for Step 2D-2 (eval/hybrid_questions.json & eval/run_hybrid_eval.py).
@@ -236,3 +253,13 @@ Pytest unit and integration test suite.
 - `tests/test_stress_fixes.py` - Unit tests for stress runner config/key checks, early stop, pacing, usage tokens, and late follow-ups.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.
 - `tests/test_validator_and_execution.py` - Pytest suite for SQL validation, read-only execution, and retry orchestration.
+- `tests/test_wiki_lint.py` - Tests for scripts/wiki_lint.py.
+
+## wiki
+
+- `wiki/AGENTS.md` - Wiki Schema & Agent Instructions (`wiki/AGENTS.md`)
+- `wiki/answers/.gitkeep` - No description yet
+- `wiki/data/.gitkeep` - No description yet
+- `wiki/index.md` - Wiki Index
+- `wiki/log.md` - Wiki Log
+- `wiki/topics/periodic-kyc-updation.md` - Periodic Updation of KYC
