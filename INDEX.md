@@ -101,6 +101,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/run_hybrid_eval.py` - Evaluate the hybrid ('both' route) pipeline against eval/hybrid_questions.json.
 - `eval/run_retrieval_eval.py` - Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls).
 - `eval/run_router_eval.py` - Evaluate chat.router accuracy per route on eval/router_questions.json.
+- `eval/run_rules_compare.py` - Compare RULES_MODE=rag vs wiki (and wiki_rag) on eval/rag_questions.json.
 - `eval/stress/*.csv` - Generated stress-test CSV reports (18 files)
 - `eval/stress/run_stress.py` - Stress test runner replaying scripted conversations through chat.orchestrator.handle.
 - `eval/verify_db.py` - Verification script for the database layer (Step 2).
@@ -250,6 +251,7 @@ Pytest unit and integration test suite.
 - `tests/test_rag_tables.py` - Pytest suite for rag.tables.
 - `tests/test_router.py` - Pytest suite for chat.router (mock LLM, zero real API calls).
 - `tests/test_router_leakage.py` - Leakage test ensuring router few-shot examples do not overlap eval/router_questions.json.
+- `tests/test_rules_compare.py` - Mock-LLM unit tests for eval/run_rules_compare.py.
 - `tests/test_security.py` - Security test suite (Step 2E-1): prompt injection, SQL validator, input guards, CORS, and prompt delimiters.
 - `tests/test_stress_fixes.py` - Unit tests for stress runner config/key checks, early stop, pacing, usage tokens, and late follow-ups.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.
