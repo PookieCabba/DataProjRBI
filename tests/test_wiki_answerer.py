@@ -21,6 +21,7 @@ from chat.wiki_answerer import (
     get_rules_answer,
     is_definition_question,
     load_wiki_pages,
+    retrieve_wiki_context,
     select_wiki_pages,
     wiki_answer,
 )
@@ -470,3 +471,234 @@ def test_config_loads_rules_mode_and_wiki_top_k(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("RULES_MODE", "invalid_mode")
     with pytest.raises(ValueError, match="RULES_MODE"):
         load_config(env_path=Path("/nonexistent/.env"))
+
+
+def test_retrieve_wiki_context_zero_llm_and_min_score(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wiki_dir, chunks_path, cache_dir = _make_mock_wiki(tmp_path)
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
+
+    def fail_if_llm_called(**kwargs: Any) -> str:
+        raise AssertionError("retrieve_wiki_context must not call the LLM")
+
+    monkeypatch.setattr("chat.wiki_answerer.generate", fail_if_llm_called)
+
+    ctx = retrieve_wiki_context(
+        "How often is periodic KYC updation required?",
+        config=_test_config(rag_min_score=0.55, wiki_top_k=2),
+        wiki_dir=wiki_dir,
+        chunks_path=chunks_path,
+        cache_dir=cache_dir,
+    )
+    assert ctx["coverage"] == "ok"
+    assert set(ctx.keys()) >= {
+        "coverage",
+        "chunks_used",
+        "retrieved",
+        "related_sections",
+        "no_coverage_answer",
+    }
+    assert len(ctx["chunks_used"]) == 2
+    top_chunk = ctx["chunks_used"][0]
+    assert top_chunk["wiki_page"] == "topics/periodic-kyc.md"
+    assert top_chunk["para_paths"] == ["42(1)"]
+    assert "High-risk every 2 years" in top_chunk["text"]
+
+    # Below threshold -> coverage "none"
+    low_ctx = retrieve_wiki_context(
+        "Unrelated topic about space rockets",
+        config=_test_config(rag_min_score=0.99, wiki_top_k=2),
+        wiki_dir=wiki_dir,
+        chunks_path=chunks_path,
+        cache_dir=cache_dir,
+    )
+    assert low_ctx["coverage"] == "none"
+    assert low_ctx["chunks_used"] == []
+
+
+def test_hybrid_wiki_and_wiki_rag_make_same_llm_calls_as_rag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pandas as pd
+
+    from chat.hybrid import run_hybrid
+    from pipeline.run import Result as PipelineResult
+
+    wiki_dir, chunks_path, cache_dir = _make_mock_wiki(tmp_path)
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
+    monkeypatch.setattr(
+        "chat.hybrid.get_schema_text",
+        lambda _db: "Table: customers\n  - RISK_CATEGORY (TEXT)\n  - LAST_KYC_UPDATE_DATE (TEXT)",
+    )
+
+    def fake_retrieve_excerpts(**kwargs: Any) -> dict[str, Any]:
+        chunk = {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk customers every 2 years.",
+            "dense_score": 0.9,
+        }
+        return {
+            "coverage": "ok",
+            "chunks_used": [chunk],
+            "retrieved": [chunk],
+            "related_sections": [],
+            "no_coverage_answer": "",
+        }
+
+    monkeypatch.setattr("chat.hybrid.retrieve_excerpts", fake_retrieve_excerpts)
+    monkeypatch.setattr(
+        "chat.hybrid.retrieve_wiki_context",
+        lambda question, sub_questions=None, config=None, chunks_path=chunks_path: retrieve_wiki_context(
+            question=question,
+            sub_questions=sub_questions,
+            config=config,
+            wiki_dir=wiki_dir,
+            chunks_path=chunks_path,
+            cache_dir=cache_dir,
+        ),
+    )
+
+    extraction_json = json.dumps(
+        {
+            "coverage": "full",
+            "rules": [
+                {
+                    "para_path": "42(1)",
+                    "statement": "High-risk customers must update KYC every 2 years.",
+                    "parameters": {"years": 2},
+                }
+            ],
+            "data_question": "How many customers with RISK_CATEGORY H have LAST_KYC_UPDATE_DATE more than 2 years before today?",
+            "assumptions": [],
+            "missing_data": [],
+        }
+    )
+
+    llm_calls: dict[str, int] = {}
+
+    def fake_answer_question(q: str, config: Any = None) -> PipelineResult:
+        return PipelineResult(
+            question=q,
+            sql="SELECT COUNT(*) AS cnt FROM customers",
+            dataframe=pd.DataFrame({"cnt": [5]}),
+            explanation="There are 5 overdue high-risk customers.",
+            chart_spec=None,
+            figure=None,
+        )
+
+    monkeypatch.setattr("chat.hybrid.answer_question", fake_answer_question)
+
+    for mode in ("rag", "wiki", "wiki_rag"):
+        count = 0
+
+        def counting_generate(**kwargs: Any) -> str:
+            nonlocal count
+            count += 1
+            return extraction_json
+
+        monkeypatch.setattr("chat.hybrid.generate", counting_generate)
+        monkeypatch.setattr("chat.wiki_answerer.generate", counting_generate)
+
+        res = run_hybrid(
+            "How many high-risk customers are overdue for periodic KYC updation?",
+            config=_test_config(rules_mode=mode, rag_min_score=0.55, wiki_top_k=2),
+            chunks_path=chunks_path,
+        )
+        assert res.coverage == "full"
+        assert res.citations and res.citations[0]["para_path"] == "42(1)"
+        llm_calls[mode] = count
+
+    assert llm_calls["wiki"] == llm_calls["rag"] == 1
+    assert llm_calls["wiki_rag"] == llm_calls["rag"] == 1
+
+
+def test_hybrid_wiki_rag_falls_back_to_rag_excerpts_without_extra_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pandas as pd
+
+    from chat.hybrid import run_hybrid
+    from pipeline.run import Result as PipelineResult
+
+    _, chunks_path, _ = _make_mock_wiki(tmp_path)
+    monkeypatch.setattr(
+        "chat.hybrid.get_schema_text",
+        lambda _db: "Table: customers\n  - RISK_CATEGORY (TEXT)\n  - LAST_KYC_UPDATE_DATE (TEXT)",
+    )
+
+    rag_called = False
+
+    def fake_wiki_none(**kwargs: Any) -> dict[str, Any]:
+        return {
+            "coverage": "none",
+            "chunks_used": [],
+            "retrieved": [],
+            "related_sections": [],
+            "no_coverage_answer": "Not covered.",
+        }
+
+    def fake_retrieve_excerpts(**kwargs: Any) -> dict[str, Any]:
+        nonlocal rag_called
+        rag_called = True
+        chunk = {
+            "para_path": "42(1)",
+            "pages": "42",
+            "text": "High-risk customers every 2 years.",
+            "dense_score": 0.9,
+        }
+        return {
+            "coverage": "ok",
+            "chunks_used": [chunk],
+            "retrieved": [chunk],
+            "related_sections": [],
+            "no_coverage_answer": "",
+        }
+
+    llm_count = 0
+
+    def counting_generate(**kwargs: Any) -> str:
+        nonlocal llm_count
+        llm_count += 1
+        return json.dumps(
+            {
+                "coverage": "full",
+                "rules": [
+                    {
+                        "para_path": "42(1)",
+                        "statement": "High-risk every 2 years.",
+                        "parameters": {"years": 2},
+                    }
+                ],
+                "data_question": "How many customers with RISK_CATEGORY H have LAST_KYC_UPDATE_DATE more than 2 years before today?",
+                "assumptions": [],
+                "missing_data": [],
+            }
+        )
+
+    monkeypatch.setattr("chat.hybrid.retrieve_wiki_context", fake_wiki_none)
+    monkeypatch.setattr("chat.hybrid.retrieve_excerpts", fake_retrieve_excerpts)
+    monkeypatch.setattr("chat.hybrid.generate", counting_generate)
+    monkeypatch.setattr("chat.wiki_answerer.generate", counting_generate)
+    monkeypatch.setattr(
+        "chat.hybrid.answer_question",
+        lambda q, config=None: PipelineResult(
+            question=q,
+            sql="SELECT COUNT(*) AS cnt FROM customers",
+            dataframe=pd.DataFrame({"cnt": [3]}),
+            explanation="There are 3 overdue high-risk customers.",
+            chart_spec=None,
+            figure=None,
+        ),
+    )
+
+    res = run_hybrid(
+        "How many high-risk customers are overdue for periodic KYC?",
+        config=_test_config(rules_mode="wiki_rag"),
+        chunks_path=chunks_path,
+    )
+    assert rag_called is True
+    assert llm_count == 1
+    assert res.coverage == "full"
+    assert res.citations and res.citations[0]["para_path"] == "42(1)"

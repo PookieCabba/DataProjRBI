@@ -391,6 +391,98 @@ def _validate_wiki_citations(
     return citations, unverified, chunks_used
 
 
+def retrieve_wiki_context(
+    question: str,
+    sub_questions: list[str] | None = None,
+    config: Config | None = None,
+    wiki_dir: Path | str = DEFAULT_WIKI_DIR,
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    cache_dir: Path | str = DEFAULT_WIKI_CACHE_DIR,
+) -> dict[str, Any]:
+    """Retrieve and budget wiki pages as chunk-shaped dicts for hybrid rule extraction (zero LLM calls)."""
+    cfg = config or load_config()
+    min_score = float(getattr(cfg, "rag_min_score", 0.3))
+    no_cov_msg = (
+        "The Directions do not give a direct answer to this, and no closely related "
+        "sections were found. Please try rephrasing your question with more specific terms."
+    )
+
+    pages = load_wiki_pages(wiki_dir=wiki_dir)
+    if not pages:
+        return {
+            "coverage": "none",
+            "chunks_used": [],
+            "retrieved": [],
+            "related_sections": [],
+            "no_coverage_answer": no_cov_msg,
+            "wiki_pages": [],
+        }
+
+    top_k = getattr(cfg, "wiki_top_k", 3)
+    selected_pages = select_wiki_pages(
+        question=question,
+        pages=pages,
+        k=top_k,
+        embed_model=cfg.embed_model,
+        cache_dir=cache_dir,
+        sub_questions=sub_questions,
+    )
+    scores = [float(p.get("score") or 0.0) for p in selected_pages]
+    best_score = max(scores, default=0.0)
+    if not selected_pages or best_score < min_score:
+        return {
+            "coverage": "none",
+            "chunks_used": [],
+            "retrieved": [],
+            "related_sections": [],
+            "no_coverage_answer": no_cov_msg,
+            "wiki_pages": [],
+        }
+
+    budgeted_pages = budget_wiki_pages(selected_pages, token_budget=WIKI_CONTEXT_TOKEN_BUDGET)
+    chunk_index = _load_chunk_store_index(chunks_path=chunks_path)
+
+    page_chunks: list[dict[str, Any]] = []
+    for page in budgeted_pages:
+        norm_sources: list[str] = []
+        para_pages: dict[str, str] = {}
+        page_nums: list[str] = []
+        for raw_src in page.get("sources") or []:
+            norm = _PARA_PREFIX_RE.sub("", str(raw_src).strip()).strip()
+            if not norm:
+                continue
+            if norm not in norm_sources:
+                norm_sources.append(norm)
+            if norm in chunk_index:
+                pg = str(chunk_index[norm].get("pages") or "")
+                para_pages[norm] = pg
+                if pg and pg not in page_nums:
+                    page_nums.append(pg)
+        primary_para = ", ".join(norm_sources) if norm_sources else str(page["path"])
+        pages_str = ", ".join(page_nums) if page_nums else ""
+        page_chunks.append(
+            {
+                "para_path": primary_para,
+                "para_paths": norm_sources,
+                "para_pages": para_pages,
+                "pages": pages_str,
+                "text": str(page.get("body") or ""),
+                "wiki_page": str(page["path"]),
+                "title": str(page.get("title") or ""),
+                "score": float(page.get("score") or 0.0),
+            }
+        )
+
+    return {
+        "coverage": "ok",
+        "chunks_used": page_chunks,
+        "retrieved": list(page_chunks),
+        "related_sections": [],
+        "no_coverage_answer": "",
+        "wiki_pages": [str(p["path"]) for p in budgeted_pages],
+    }
+
+
 def wiki_answer(
     question: str,
     sub_questions: list[str] | None = None,

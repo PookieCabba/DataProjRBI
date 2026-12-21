@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-from chat.wiki_answerer import get_rules_answer
+from chat.wiki_answerer import retrieve_wiki_context
 from config import Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
@@ -172,11 +172,23 @@ def _match_chunk_for_para(
             c_para = str(chunk.get("para_path", "")).strip()
             if c_para == cand:
                 return chunk
+            para_paths = chunk.get("para_paths")
+            if isinstance(para_paths, list) and cand in para_paths:
+                para_pages = chunk.get("para_pages") or {}
+                resolved_pages = str(para_pages.get(cand) or chunk.get("pages") or "")
+                return dict(chunk, para_path=cand, pages=resolved_pages)
     for cand in candidates:
         for chunk in chunks_used:
             c_para = str(chunk.get("para_path", "")).strip()
             if c_para and (c_para.startswith(cand) or cand.startswith(c_para)):
                 return chunk
+            para_paths = chunk.get("para_paths")
+            if isinstance(para_paths, list):
+                for p in para_paths:
+                    if p and (p.startswith(cand) or cand.startswith(p)):
+                        para_pages = chunk.get("para_pages") or {}
+                        resolved_pages = str(para_pages.get(p) or chunk.get("pages") or "")
+                        return dict(chunk, para_path=p, pages=resolved_pages)
     return None
 
 
@@ -433,7 +445,7 @@ def run_hybrid(
 
     schema_no_samples = strip_schema_samples(get_schema_text(cfg.db_path))
 
-    # Step (1): Retrieve rule excerpts (via rag retrieve_excerpts in 'rag' mode, or get_rules_answer in wiki/wiki_rag mode).
+    # Step (1): Retrieve rule excerpts with zero LLM calls (RAG, wiki, or wiki_rag fallback).
     rules_mode = getattr(cfg, "rules_mode", "rag")
     if rules_mode == "rag":
         retrieval = retrieve_excerpts(
@@ -443,72 +455,49 @@ def run_hybrid(
             config=cfg,
             chunks_path=chunks_path,
         )
+    elif rules_mode == "wiki":
+        retrieval = retrieve_wiki_context(
+            question=standalone_question,
+            sub_questions=sub_questions,
+            config=cfg,
+            chunks_path=chunks_path,
+        )
+    elif rules_mode == "wiki_rag":
+        retrieval = retrieve_wiki_context(
+            question=standalone_question,
+            sub_questions=sub_questions,
+            config=cfg,
+            chunks_path=chunks_path,
+        )
         if retrieval["coverage"] == "none":
-            related_sections = list(retrieval.get("related_sections") or [])
-            missing_cols = detect_missing_schema_columns(standalone_question, schema_no_samples)
-            return HybridResult(
-                standalone_question=standalone_question,
-                answer=_format_rule_not_found_answer(
-                    str(retrieval.get("no_coverage_answer") or ""),
-                    related_sections,
-                    missing_data=missing_cols,
-                ),
-                coverage="none",
-                reason="low_score",
-                missing_data=missing_cols,
-                related_sections=related_sections,
-            )
-
-        chunks_used = list(retrieval["chunks_used"])
-        retrieved = list(retrieval["retrieved"])
-    else:
-        try:
-            rules_res = call_with_single_retry(
-                get_rules_answer,
-                standalone_question,
+            retrieval = retrieve_excerpts(
+                question=standalone_question,
                 sub_questions=sub_questions,
                 anchor_paras=anchor_paras,
                 config=cfg,
+                chunks_path=chunks_path,
             )
-        except Exception as exc:
-            reason = classify_llm_error(exc)
-            log_llm_failure(reason, exc)
-            msg = user_message_for_error_reason(reason)
-            return HybridResult(
-                standalone_question=standalone_question,
-                answer=msg,
-                coverage="error",
-                reason=reason,
-                error=msg,
-            )
-        cov = str(rules_res.get("coverage") or "none")
-        if cov == "error":
-            reason = str(rules_res.get("reason") or "llm_error")
-            msg = user_message_for_error_reason(reason)
-            return HybridResult(
-                standalone_question=standalone_question,
-                answer=msg,
-                coverage="error",
-                reason=reason,
-                error=msg,
-            )
-        if cov == "none" or not rules_res.get("chunks_used"):
-            related_sections = list(rules_res.get("related_sections") or [])
-            missing_cols = detect_missing_schema_columns(standalone_question, schema_no_samples)
-            return HybridResult(
-                standalone_question=standalone_question,
-                answer=_format_rule_not_found_answer(
-                    str(rules_res.get("answer") or ""),
-                    related_sections,
-                    missing_data=missing_cols,
-                ),
-                coverage="none",
-                reason=str(rules_res.get("reason") or "low_score"),
+    else:
+        raise ValueError(f"Unsupported rules_mode: {rules_mode!r}")
+
+    if retrieval["coverage"] == "none":
+        related_sections = list(retrieval.get("related_sections") or [])
+        missing_cols = detect_missing_schema_columns(standalone_question, schema_no_samples)
+        return HybridResult(
+            standalone_question=standalone_question,
+            answer=_format_rule_not_found_answer(
+                str(retrieval.get("no_coverage_answer") or ""),
+                related_sections,
                 missing_data=missing_cols,
-                related_sections=related_sections,
-            )
-        chunks_used = list(rules_res["chunks_used"])
-        retrieved = list(chunks_used)
+            ),
+            coverage="none",
+            reason="low_score",
+            missing_data=missing_cols,
+            related_sections=related_sections,
+        )
+
+    chunks_used = list(retrieval["chunks_used"])
+    retrieved = list(retrieval["retrieved"])
 
     # Step (2): Rule extraction from excerpts only + schema without samples.
     system_prompt = RULE_EXTRACTION_SYSTEM_PROMPT_TEMPLATE.format(
