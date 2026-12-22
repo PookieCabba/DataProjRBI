@@ -26,6 +26,10 @@ FORBIDDEN_KEYWORDS: frozenset[str] = frozenset(
     }
 )
 
+SYSTEM_TABLES: frozenset[str] = frozenset(
+    {"sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema", "sqlite_sequence"}
+)
+
 
 def _has_comments(statement: sqlparse.sql.Statement) -> bool:
     """Return True if the SQL statement contains any SQL comments."""
@@ -87,41 +91,47 @@ def _extract_cte_names(statement: sqlparse.sql.Statement) -> set[str]:
 
 
 def _extract_tables_from_tokens(tokens: list[Token]) -> set[str]:
-    """Recursively extract referenced table names after FROM and JOIN keywords."""
+    """Recursively extract table names after FROM/JOIN, including inside every nested group."""
     tables: set[str] = set()
     expect_table = False
 
     for token in tokens:
-        if isinstance(token, Parenthesis):
-            tables.update(_extract_tables_from_tokens(list(token.tokens)))
-            expect_table = False
-            continue
-
         if token.is_whitespace:
             continue
 
         if token.ttype in (Keyword, Keyword.DML, Keyword.DDL):
             word = token.normalized.upper()
-            if word == "FROM" or "JOIN" in word:
-                expect_table = True
-            else:
-                expect_table = False
+            expect_table = word == "FROM" or "JOIN" in word
             continue
 
-        if expect_table:
-            if isinstance(token, Identifier):
-                real_name = token.get_real_name()
+        if expect_table and isinstance(token, (Identifier, IdentifierList)):
+            idents = [token] if isinstance(token, Identifier) else list(token.get_identifiers())
+            for ident in idents:
+                if not isinstance(ident, Identifier):
+                    continue
+                if any(isinstance(sub, Parenthesis) for sub in ident.tokens):
+                    tables.update(_extract_tables_from_tokens(list(ident.tokens)))
+                    continue
+                real_name = ident.get_real_name()
                 if real_name:
                     tables.add(real_name.lower())
-            elif isinstance(token, IdentifierList):
-                for ident in token.get_identifiers():
-                    if isinstance(ident, Identifier):
-                        real_name = ident.get_real_name()
-                        if real_name:
-                            tables.add(real_name.lower())
             expect_table = False
+            continue
+
+        expect_table = False
+        if token.is_group:
+            tables.update(_extract_tables_from_tokens(list(token.tokens)))
 
     return tables
+
+
+def _mentions_system_table(statement: sqlparse.sql.Statement) -> str | None:
+    """Return the first SQLite system table name used anywhere in the statement, or None."""
+    for token in statement.flatten():
+        word = token.value.strip('"`[]').lower()
+        if word in SYSTEM_TABLES:
+            return word
+    return None
 
 
 def validate_sql(sql: str, allowed_tables: set[str]) -> tuple[bool, str]:
@@ -151,6 +161,10 @@ def validate_sql(sql: str, allowed_tables: set[str]) -> tuple[bool, str]:
 
     if not _is_select_or_with_select(statement):
         return False, "Only SELECT (or WITH ... SELECT) statements are allowed."
+
+    system_table = _mentions_system_table(statement)
+    if system_table is not None:
+        return False, f"Query references disallowed table(s): {system_table}."
 
     cte_names = _extract_cte_names(statement)
     referenced_tables = _extract_tables_from_tokens(list(statement.tokens))

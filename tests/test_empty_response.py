@@ -1,3 +1,5 @@
+"""Empty LLM replies become errors and are retried once; httpx network errors are retried."""
+
 import dataclasses
 
 import httpx

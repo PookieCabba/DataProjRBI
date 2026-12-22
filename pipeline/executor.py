@@ -32,10 +32,8 @@ def _has_top_level_limit(sql: str) -> bool:
 
 
 def _apply_row_cap(sql: str, max_rows: int) -> str:
-    """Wrap the query with a LIMIT if no top-level LIMIT is present."""
+    """Always wrap the query so no result can exceed ``max_rows`` rows, even with its own LIMIT."""
     cleaned = sql.strip().rstrip(";").strip()
-    if _has_top_level_limit(cleaned):
-        return cleaned
     return f"SELECT * FROM ({cleaned}) LIMIT {max_rows}"
 
 
