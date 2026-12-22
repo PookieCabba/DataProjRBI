@@ -1,0 +1,23 @@
+<!-- Template for the save-to-wiki button and its result text. -->
+<div class="save-wiki" aria-live="polite">
+  @if (state() === 'saved' || state() === 'already_saved') {
+    <span class="save-wiki-done">
+      <mat-icon class="save-wiki-icon">check_circle</mat-icon>
+      {{ state() === 'saved' ? 'Saved to wiki' : 'Already in the wiki' }}
+    </span>
+  } @else {
+    <button
+      mat-stroked-button
+      type="button"
+      class="save-wiki-btn"
+      [disabled]="state() === 'saving'"
+      (click)="save()"
+    >
+      <mat-icon>bookmark_add</mat-icon>
+      {{ state() === 'saving' ? 'Saving...' : 'Save to wiki' }}
+    </button>
+    @if (state() === 'error') {
+      <span class="save-wiki-error">{{ errorText() }}</span>
+    }
+  }
+</div>

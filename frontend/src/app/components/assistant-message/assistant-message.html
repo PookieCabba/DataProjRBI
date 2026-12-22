@@ -173,6 +173,10 @@
       </div>
     }
 
+    @if (res.can_save_to_wiki && sessionId()) {
+      <app-save-wiki-button [sessionId]="sessionId()" [question]="res.standalone_question" />
+    }
+
     <p class="disclaimer-text">
       {{ res.disclaimer || 'AI-generated; verify against the source Directions' }}
     </p>

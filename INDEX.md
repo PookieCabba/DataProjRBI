@@ -156,6 +156,10 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/components/results-table/results-table.html` - Template for the scrollable SQL results data table.
 - `frontend/src/app/components/results-table/results-table.scss` - Styles for the SQL results data table.
 - `frontend/src/app/components/results-table/results-table.ts` - Component displaying tabular SQL query results with CSV export support.
+- `frontend/src/app/components/save-wiki-button/save-wiki-button.html` - Template for the save-to-wiki button and its result text.
+- `frontend/src/app/components/save-wiki-button/save-wiki-button.scss` - Styles for the save-to-wiki button and its result text.
+- `frontend/src/app/components/save-wiki-button/save-wiki-button.spec.ts` - Angular unit test spec file for SaveWikiButtonComponent.
+- `frontend/src/app/components/save-wiki-button/save-wiki-button.ts` - Button that files a rules answer into the wiki and shows the result.
 - `frontend/src/app/components/schema-panel/schema-panel.html` - Template for the collapsible database schema viewer.
 - `frontend/src/app/components/schema-panel/schema-panel.scss` - Styles for the database schema viewer panel.
 - `frontend/src/app/components/schema-panel/schema-panel.ts` - Component displaying the introspected database schema reference.

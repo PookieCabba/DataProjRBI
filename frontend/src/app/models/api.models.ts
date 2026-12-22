@@ -60,6 +60,13 @@ export interface ChatResponse {
   data_question?: string | null;
   assumptions?: string[];
   missing_data?: string[];
+  can_save_to_wiki?: boolean;
+}
+
+export interface SaveToWikiResponse {
+  status: 'saved' | 'already_saved';
+  path: string;
+  title: string;
 }
 
 export interface ChatResetResponse {

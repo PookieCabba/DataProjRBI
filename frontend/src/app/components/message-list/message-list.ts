@@ -43,6 +43,7 @@ export class MessageListComponent {
   readonly loading = input<boolean>(false);
   readonly error = input<string | null>(null);
   readonly selectedCitation = input<Citation | null>(null);
+  readonly sessionId = input<string>('');
 
   readonly selectExample = output<string>();
   readonly selectCitation = output<Citation>();

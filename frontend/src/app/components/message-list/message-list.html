@@ -34,6 +34,7 @@
           class="assistant-wrapper"
           [response]="msg.response"
           [selectedCitation]="selectedCitation()"
+          [sessionId]="sessionId()"
           (selectCitation)="selectCitation.emit($event)"
           (retry)="onRetryAssistant($index, msg.response.standalone_question)"
         />

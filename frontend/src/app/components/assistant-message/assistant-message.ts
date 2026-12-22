@@ -10,6 +10,7 @@ import { ChatResponse, Citation, HybridRule } from '../../models/api.models';
 import { AnswerPanelComponent } from '../answer-panel/answer-panel';
 import { ChartViewComponent } from '../chart-view/chart-view';
 import { ResultsTableComponent } from '../results-table/results-table';
+import { SaveWikiButtonComponent } from '../save-wiki-button/save-wiki-button';
 import { SourceChipComponent } from '../source-chip/source-chip';
 import { SqlPanelComponent } from '../sql-panel/sql-panel';
 
@@ -26,6 +27,7 @@ const DATA_SECTION_RE = /\*\*Customer Data Result:\*\*\s*([\s\S]*?)(?:\n\n\*\*|$
     AnswerPanelComponent,
     ChartViewComponent,
     ResultsTableComponent,
+    SaveWikiButtonComponent,
     SqlPanelComponent,
     SourceChipComponent,
   ],
@@ -35,6 +37,7 @@ const DATA_SECTION_RE = /\*\*Customer Data Result:\*\*\s*([\s\S]*?)(?:\n\n\*\*|$
 export class AssistantMessageComponent {
   readonly response = input.required<ChatResponse>();
   readonly selectedCitation = input<Citation | null>(null);
+  readonly sessionId = input<string>('');
 
   readonly selectCitation = output<Citation>();
   readonly retry = output<void>();

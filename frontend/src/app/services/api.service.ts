@@ -3,7 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { AskResponse, ChatResetResponse, ChatResponse } from '../models/api.models';
+import {
+  AskResponse,
+  ChatResetResponse,
+  ChatResponse,
+  SaveToWikiResponse,
+} from '../models/api.models';
 
 @Injectable({
   providedIn: 'root',
@@ -25,6 +30,13 @@ export class ApiService {
   resetChat(sessionId: string): Observable<ChatResetResponse> {
     return this.http.post<ChatResetResponse>('/api/chat/reset', {
       session_id: sessionId,
+    });
+  }
+
+  saveToWiki(sessionId: string, question: string): Observable<SaveToWikiResponse> {
+    return this.http.post<SaveToWikiResponse>('/api/wiki/save', {
+      session_id: sessionId,
+      question,
     });
   }
 
