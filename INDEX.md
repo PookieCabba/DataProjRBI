@@ -234,6 +234,7 @@ Pytest unit and integration test suite.
 - `tests/test_bank_eval_compare.py` - Unit tests for execution-accuracy comparison logic in eval/run_bank_eval.py.
 - `tests/test_cache.py` - Mocked unit and API tests for cache/result_cache.py, cache/sql_cache.py, and cache endpoints.
 - `tests/test_cache_backends.py` - Mocked unit tests for CacheBackend, InMemoryBackend, and fail-open HazelcastBackend.
+- `tests/test_capped_transform.py` - A follow-up transform on a result that hit the row cap must re-query the DB, not reuse the cut-off rows.
 - `tests/test_chat_api.py` - Pytest suite for chat.sessions, chat.orchestrator, and /api/chat endpoints.
 - `tests/test_chunk_pages.py` - Pytest suite verifying exact page_start and page_end tracking for every chunk.
 - `tests/test_context.py` - Mocked unit tests for compact per-turn conversation context (chat/context.py).

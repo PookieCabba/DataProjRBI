@@ -453,6 +453,18 @@ def _handle_data_route(
             cache={"sql": "hit", "result": "hit", "explanation": expl_status},
         )
 
+    if (
+        effective_followup == "transform_result"
+        and last_data is not None
+        and len(last_data.dataframe) >= cfg.max_rows
+    ):
+        logger.info(
+            "transform_result on a capped result (%d rows >= MAX_ROWS %d); using refine_sql instead",
+            len(last_data.dataframe),
+            cfg.max_rows,
+        )
+        effective_followup = "refine_sql"
+
     if effective_followup == "transform_result" and last_data is not None:
         try:
             user_prompt = (
