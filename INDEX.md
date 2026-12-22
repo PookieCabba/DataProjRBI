@@ -106,6 +106,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/stress/*.csv` - Generated stress-test CSV reports (18 files)
 - `eval/stress/run_stress.py` - Stress test runner replaying scripted conversations through chat.orchestrator.handle.
 - `eval/verify_db.py` - Verification script for the database layer (Step 2).
+- `eval/wiki_retrieval_check.py` - Offline wiki page-selection check (no LLM calls): do the picked pages contain the expected paras?
 
 ## frontend
 
@@ -262,6 +263,7 @@ Pytest unit and integration test suite.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.
 - `tests/test_validator_and_execution.py` - Pytest suite for SQL validation, read-only execution, and retry orchestration.
 - `tests/test_wiki_answerer.py` - Tests for chat/wiki_answerer.py, RULES_MODE config, and token breakdown accounting.
+- `tests/test_wiki_headings_embed.py` - Heading-aware wiki page embedding and the offline retrieval-recall check.
 - `tests/test_wiki_lint.py` - Tests for scripts/wiki_lint.py.
 
 ## wiki

@@ -48,6 +48,7 @@ _INLINE_CITE_RE = re.compile(
     re.IGNORECASE,
 )
 _SOURCES_HEADING_RE = re.compile(r"^##\s+Sources\s*$", re.MULTILINE)
+_SECTION_HEADING_RE = re.compile(r"^#{2,3}\s+(.+?)\s*$", re.MULTILINE)
 _PARA_PREFIX_RE = re.compile(r"^para\s+", re.IGNORECASE)
 
 WIKI_ANSWERER_SYSTEM_PROMPT = """You are a banking compliance assistant answering questions about the RBI Commercial Banks – Know Your Customer Directions, 2025 (Updated as on November 27, 2026) using curated wiki pages.
@@ -133,17 +134,34 @@ def _embed_texts(texts: list[str], model_name: str) -> list[list[float]]:
     return [[float(x) for x in vec] for vec in vectors]
 
 
+def _page_embed_text(page: dict[str, Any], include_headings: bool) -> str:
+    """Build the text embedded for a page: title + summary, plus its ##/### headings if asked."""
+    parts = [str(page["title"]), str(page["summary"])]
+    if include_headings:
+        headings = [
+            h for h in _SECTION_HEADING_RE.findall(str(page.get("body") or ""))
+            if h.strip().lower() not in {"sources", "overview", "related"}
+        ]
+        if headings:
+            parts.append("; ".join(headings))
+    return "\n".join(p for p in parts if p).strip()
+
+
 def _get_page_vectors(
     pages: list[dict[str, Any]],
     embed_model: str,
     cache_dir: Path | str = DEFAULT_WIKI_CACHE_DIR,
+    include_headings: bool = False,
 ) -> list[list[float]]:
-    """Return cached or freshly computed embeddings for ``title + summary`` of each page."""
+    """Return cached or freshly computed embeddings for each page (title + summary [+ headings])."""
     if not pages:
         return []
 
     wiki_hash = _compute_wiki_hash(pages, embed_model)
-    cache_path = Path(cache_dir) / "page_vectors.json"
+    if include_headings:
+        wiki_hash = f"{wiki_hash}:headings"
+    cache_name = "page_vectors_headings.json" if include_headings else "page_vectors.json"
+    cache_path = Path(cache_dir) / cache_name
 
     if cache_path.is_file():
         try:
@@ -158,7 +176,7 @@ def _get_page_vectors(
         except (OSError, ValueError, TypeError):
             pass
 
-    texts = [f"{p['title']}\n{p['summary']}".strip() for p in pages]
+    texts = [_page_embed_text(p, include_headings) for p in pages]
     vectors = _embed_texts(texts, embed_model)
 
     try:
@@ -357,6 +375,7 @@ def select_wiki_pages(
     sub_questions: list[str] | None = None,
     def_top_k: int = DEFINITION_TOP_K,
     def_min_score: float = DEFINITION_MIN_SCORE,
+    include_headings: bool = False,
 ) -> list[dict[str, Any]]:
     """Select top-``k`` non-definition wiki pages and prepend a compact Definitions block if any rows match."""
     if not pages:
@@ -388,7 +407,10 @@ def select_wiki_pages(
 
     if normal_pages:
         page_vectors = _get_page_vectors(
-            normal_pages, embed_model=embed_model, cache_dir=cache_dir
+            normal_pages,
+            embed_model=embed_model,
+            cache_dir=cache_dir,
+            include_headings=include_headings,
         )
         scored: list[tuple[float, int, dict[str, Any]]] = []
         for idx, (page, p_vec) in enumerate(zip(normal_pages, page_vectors)):
