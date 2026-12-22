@@ -247,6 +247,7 @@ Pytest unit and integration test suite.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
 - `tests/test_hybrid.py` - Mock-LLM unit and orchestrator tests for Step 2D-1 (chat/hybrid.py and 'both' route).
 - `tests/test_hybrid_eval.py` - Mock-LLM pytest suite for Step 2D-2 (eval/hybrid_questions.json & eval/run_hybrid_eval.py).
+- `tests/test_hybrid_prompt_rules.py` - The hybrid rule-extraction prompt keeps breakdowns, uses flag columns, and nulls data_question when data is missing.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_rag_answerer.py` - Pytest suite for rag.answerer (mocked retrieval and LLM, zero real API calls).
