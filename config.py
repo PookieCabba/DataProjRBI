@@ -102,7 +102,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
     answer_chunk_token_budget_raw = os.getenv("ANSWER_CHUNK_TOKEN_BUDGET", "1800").strip() or "1800"
     cache_enabled_raw = os.getenv("CACHE_ENABLED", "true").strip().lower()
     glossary_enabled_raw = os.getenv("GLOSSARY_ENABLED", "true").strip().lower()
-    rules_mode = os.getenv("RULES_MODE", "rag").strip().lower() or "rag"
+    rules_mode = os.getenv("RULES_MODE", "wiki_rag").strip().lower() or "wiki_rag"
     if rules_mode not in ("rag", "wiki", "wiki_rag"):
         raise ValueError(
             f"Environment variable RULES_MODE must be 'rag', 'wiki', or 'wiki_rag', got {rules_mode!r}."

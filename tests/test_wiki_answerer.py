@@ -568,7 +568,7 @@ def test_config_loads_rules_mode_and_wiki_top_k(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delenv("WIKI_TOP_K", raising=False)
 
     cfg_default = load_config(env_path=Path("/nonexistent/.env"))
-    assert cfg_default.rules_mode == "rag"
+    assert cfg_default.rules_mode == "wiki_rag"
     assert cfg_default.wiki_top_k == 3
 
     monkeypatch.setenv("RULES_MODE", "wiki_rag")
