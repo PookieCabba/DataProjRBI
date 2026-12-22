@@ -221,6 +221,7 @@ Standalone developer utility and index-generation scripts.
 - `scripts/test_explainer.py` - Test script for pipeline.explainer using a hand-made DataFrame.
 - `scripts/test_llm.py` - Minimal smoke test for llm.client.generate.
 - `scripts/test_sql_gen.py` - Test script for NL-to-SQL generation across 8 varied sample questions.
+- `scripts/wiki_context.py` - Inspect the exact wiki context and prompt chat/wiki_answerer.py would send to the LLM (zero LLM calls).
 - `scripts/wiki_lint.py` - Static linter for the Karpathy-style LLM Wiki under ``wiki/``.
 
 ## tests

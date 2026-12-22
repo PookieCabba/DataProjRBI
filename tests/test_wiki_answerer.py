@@ -811,3 +811,59 @@ def test_hybrid_wiki_rag_falls_back_to_rag_excerpts_without_extra_llm(
     assert llm_count == 1
     assert res.coverage == "full"
     assert res.citations and res.citations[0]["para_path"] == "42(1)"
+
+
+def test_wiki_context_script_prints_selection_budget_and_prompt_without_llm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts.wiki_context import main as wiki_context_main
+
+    wiki_dir, _, cache_dir = _make_mock_wiki(tmp_path)
+    # Make small-accounts.md long enough to trigger truncation under a tight budget.
+    (wiki_dir / "topics" / "small-accounts.md").write_text(
+        "---\n"
+        "title: Small Accounts\n"
+        "type: topic\n"
+        "summary: Simplified bank account limits and 12-month validity.\n"
+        "sources:\n"
+        "  - Para 28(1)\n"
+        "related: []\n"
+        "updated: 2026-12-21\n"
+        "---\n\n"
+        "# Small Accounts\n\n"
+        + ("Annual credits capped at Rs 1 lakh [Para 28(1), p. 36]. " * 120)
+        + "\n\n## Sources\n\n- [Para 28(1), p. 36] — Small account credit cap.\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
+
+    def fail_if_llm_called(**kwargs: Any) -> str:
+        raise AssertionError("scripts/wiki_context.py must never call the LLM")
+
+    monkeypatch.setattr("chat.wiki_answerer.generate", fail_if_llm_called)
+
+    rc = wiki_context_main(
+        [
+            "What is OVD and small account credit cap?",
+            "--k",
+            "2",
+            "--wiki",
+            str(wiki_dir),
+            "--cache",
+            str(cache_dir),
+            "--budget",
+            "300",
+        ]
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "=== Selected Pages (with similarity scores) ===" in out
+    assert "data/definitions.md (Definitions)" in out
+    assert "=== Selected Definition Rows" in out
+    assert "OVD [Para 5(1)(xiv), pp. 8-9]" in out
+    assert "=== Per-Page Token Counts & Truncation ===" in out
+    assert "TRUNCATED at char" in out
+    assert "=== Final User Prompt ===" in out
+    assert "<EXCERPTS_DATA>" in out
+    assert "Question: What is OVD and small account credit cap?" in out
