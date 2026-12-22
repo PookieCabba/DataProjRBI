@@ -15,13 +15,17 @@ if str(ROOT) not in sys.path:
 
 from chat.context import estimate_tokens
 from chat.wiki_answerer import (
+    DEFINITIONS_PAGE_PATH,
     WIKI_ANSWERER_SYSTEM_PROMPT,
+    WIKI_CONTEXT_TOKEN_BUDGET,
     _build_wiki_user_prompt,
     budget_wiki_pages,
     get_rules_answer,
     is_definition_question,
     load_wiki_pages,
+    parse_definition_rows,
     retrieve_wiki_context,
+    select_definition_rows,
     select_wiki_pages,
     wiki_answer,
 )
@@ -114,9 +118,13 @@ def _make_mock_wiki(tmp_path: Path) -> tuple[Path, Path, Path]:
         "updated: 2026-12-21\n"
         "---\n\n"
         "# Definitions\n\n"
+        "FULL_DEFINITIONS_SENTINEL_HEADER\n\n"
         "| Term | Definition | Citation |\n"
         "| --- | --- | --- |\n"
-        "| OVD | Passport, driving licence, Aadhaar proof, Voter ID, NREGA, NPR | [Para 5(1)(xiv), pp. 8-9] |\n\n"
+        "| OVD | Passport, driving licence, Aadhaar proof, Voter ID, NREGA, NPR | [Para 5(1)(xiv), pp. 8-9] |\n"
+        "| Beneficial Owner (BO) | Natural person with >10% ownership in company or >15% in unincorporated association | [Para 5(1)(iv), pp. 5-6] |\n"
+        "| Small Account | Savings account opened under Rule 9(5) with credit cap | [Para 5(1)(xix), p. 10] |\n"
+        "| Shell Bank | Bank with no physical presence in country of incorporation | [Para 5(2)(xv), p. 14] |\n\n"
         "## Sources\n\n"
         "- [Para 5(1)(xiv), pp. 8-9] — OVD definition.\n",
         encoding="utf-8",
@@ -170,17 +178,28 @@ def _make_mock_wiki(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 
 def _fake_embed_texts(texts: list[str], model_name: str) -> list[list[float]]:
-    """Deterministic keyword-based 4D mock embeddings: [periodic, small, sanctions, def]."""
+    """Deterministic keyword-based 6D mock embeddings."""
     _ = model_name
     out: list[list[float]] = []
     for t in texts:
         low = t.lower()
         vec = [
-            1.0 if ("periodic" in low or "updation" in low or "high-risk" in low) else 0.05,
-            1.0 if ("small account" in low or "credit cap" in low) else 0.05,
-            1.0 if ("sanction" in low or "unsc" in low) else 0.05,
-            1.0 if ("ovd" in low or "defined term" in low or "statutory definition" in low) else 0.05,
+            1.0 if ("periodic" in low or "updation" in low or "high-risk" in low) else 0.0,
+            1.0 if ("small account" in low or "credit cap" in low) else 0.0,
+            1.0 if ("sanction" in low or "unsc" in low) else 0.0,
+            1.0
+            if (
+                "ovd" in low
+                or "beneficial owner" in low
+                or "defined term" in low
+                or "statutory definition" in low
+            )
+            else 0.0,
+            1.0 if "shell bank" in low else 0.0,
+            0.0,
         ]
+        if all(v == 0.0 for v in vec):
+            vec[5] = 1.0
         out.append(vec)
     return out
 
@@ -228,9 +247,10 @@ def test_select_wiki_pages_top_k_and_disk_cache(
     assert len(selected) == 2
     assert selected[0]["path"] == "topics/periodic-kyc.md"
     assert (cache_dir / "page_vectors.json").is_file()
-    assert len(embed_calls) == 2  # 1 for pages + 1 for query
+    assert (cache_dir / "definition_vectors.json").is_file()
+    assert len(embed_calls) == 3  # 1 query + 1 def rows + 1 normal pages
 
-    # Second call should reuse disk cache for pages (only 1 call for query).
+    # Second call should reuse disk cache for both pages and definition rows (only 1 call for query).
     embed_calls.clear()
     selected_again = select_wiki_pages(
         "UNSC sanctions screening frequency?",
@@ -243,27 +263,116 @@ def test_select_wiki_pages_top_k_and_disk_cache(
     assert len(embed_calls) == 1
 
 
-def test_select_wiki_pages_adds_definitions_for_what_is_queries(
+def test_definitions_row_lookup_never_includes_full_page_and_places_top3_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wiki_dir, chunks_path, cache_dir = _make_mock_wiki(tmp_path)
+    pages = load_wiki_pages(wiki_dir)
+
+    # Custom mock embeddings where 4 definition rows have distinct similarities:
+    # row 0 (OVD): 0.95, row 1 (BO): 0.85, row 2 (Small Account): 0.60, row 3 (Shell Bank): 0.10 (below 0.35).
+    def custom_embed(texts: list[str], model_name: str) -> list[list[float]]:
+        _ = model_name
+        vecs: list[list[float]] = []
+        for t in texts:
+            low = t.lower()
+            if "query_bo_ovd" in low:
+                vecs.append([1.0, 0.0])
+            elif low.startswith("ovd\n"):
+                vecs.append([0.95, 0.312])
+            elif low.startswith("beneficial owner"):
+                vecs.append([0.85, 0.527])
+            elif low.startswith("small account\n"):
+                vecs.append([0.60, 0.80])
+            elif low.startswith("shell bank\n"):
+                vecs.append([0.10, 0.995])
+            else:
+                vecs.append([0.70, 0.714])
+        return vecs
+
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", custom_embed)
+
+    # Works for ANY question (not only "what is" questions).
+    selected = select_wiki_pages(
+        "query_bo_ovd ownership threshold for company",
+        pages=pages,
+        k=2,
+        cache_dir=cache_dir,
+    )
+    # Definitions block is placed FIRST, followed by k=2 normal pages.
+    assert len(selected) == 3
+    assert selected[0]["path"] == DEFINITIONS_PAGE_PATH
+    assert selected[0]["protected"] is True
+    # Never includes the full definitions.md page body!
+    assert "FULL_DEFINITIONS_SENTINEL_HEADER" not in selected[0]["body"]
+    assert all(p["path"] != DEFINITIONS_PAGE_PATH for p in selected[1:])
+
+    # Top-3 rows above 0.35 are included; Shell Bank (0.10 < 0.35) is dropped!
+    defs_body = selected[0]["body"]
+    assert "| OVD |" in defs_body
+    assert "| Beneficial Owner (BO) |" in defs_body
+    assert "| Small Account |" in defs_body
+    assert "Shell Bank" not in defs_body
+    assert "[Para 5(1)(xiv), pp. 8-9]" in defs_body
+    assert "[Para 5(1)(iv), pp. 5-6]" in defs_body
+
+    # Also verify retrieve_wiki_context (used by hybrid) gets the compact Definitions block first.
+    ctx = retrieve_wiki_context(
+        "query_bo_ovd ownership threshold for company",
+        config=_test_config(rag_min_score=0.55, wiki_top_k=2),
+        wiki_dir=wiki_dir,
+        chunks_path=chunks_path,
+        cache_dir=cache_dir,
+    )
+    assert ctx["coverage"] == "ok"
+    assert ctx["chunks_used"][0]["wiki_page"] == DEFINITIONS_PAGE_PATH
+    assert "FULL_DEFINITIONS_SENTINEL_HEADER" not in ctx["chunks_used"][0]["text"]
+    assert "5(1)(xiv)" in ctx["chunks_used"][0]["para_paths"]
+    assert "5(1)(iv)" in ctx["chunks_used"][0]["para_paths"]
+
+
+def test_definitions_rows_below_min_score_are_dropped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wiki_dir, _, cache_dir = _make_mock_wiki(tmp_path)
     pages = load_wiki_pages(wiki_dir)
-    monkeypatch.setattr("chat.wiki_answerer._embed_texts", _fake_embed_texts)
 
-    assert is_definition_question("What is periodic updation?")
-    assert is_definition_question("Define small account")
-    assert is_definition_question("What is the meaning of CKYCR?")
-    assert not is_definition_question("How often is KYC updated?")
+    # Query vector orthogonal to all definition rows -> all sims 0.0 < 0.35.
+    def orthogonal_embed(texts: list[str], model_name: str) -> list[list[float]]:
+        _ = model_name
+        return [[0.0, 1.0] if "unmatched_query" in t.lower() else [1.0, 0.0] for t in texts]
 
-    # Query matches periodic-kyc only; k=1 excludes definitions.md, so it should be appended.
-    selected = select_wiki_pages(
-        "What is periodic updation?",
-        pages=pages,
-        k=1,
-        cache_dir=cache_dir,
+    monkeypatch.setattr("chat.wiki_answerer._embed_texts", orthogonal_embed)
+
+    defs_page = next(p for p in pages if p["path"] == DEFINITIONS_PAGE_PATH)
+    assert len(parse_definition_rows(defs_page["body"])) == 4
+    matched = select_definition_rows("unmatched_query", defs_page, cache_dir=cache_dir)
+    assert matched == []
+
+    selected = select_wiki_pages("unmatched_query", pages=pages, k=2, cache_dir=cache_dir)
+    assert len(selected) == 2
+    assert all(p["path"] != DEFINITIONS_PAGE_PATH for p in selected)
+
+
+def test_budget_never_truncates_definitions_block() -> None:
+    assert WIKI_CONTEXT_TOKEN_BUDGET == 2300
+    defs_body = (
+        "## Definitions\n\n"
+        "| Term | Definition | Citation |\n"
+        "| --- | --- | --- |\n"
+        "| Beneficial Owner (BO) | Natural person with >10% ownership | [Para 5(1)(iv), pp. 5-6] |"
     )
-    paths = [p["path"] for p in selected]
-    assert paths == ["topics/periodic-kyc.md", "data/definitions.md"]
+    normal_body = "Long topic explanation. " * 250 + "\n\n## Sources\n\n- [Para 42(1), p. 42]"
+    pages = [
+        {"path": DEFINITIONS_PAGE_PATH, "title": "Definitions", "body": defs_body, "protected": True},
+        {"path": "topics/periodic-kyc.md", "title": "Periodic KYC", "body": normal_body},
+    ]
+
+    budgeted = budget_wiki_pages(pages, token_budget=250)
+    assert budgeted[0]["body"] == defs_body  # NEVER truncated
+    assert "... [truncated]" not in budgeted[0]["body"]
+    assert "... [truncated]" in budgeted[1]["body"]  # Normal page truncated instead
+    assert "## Sources" in budgeted[1]["body"]
 
 
 def test_budget_wiki_pages_truncates_lowest_ranked_first_and_keeps_sources() -> None:

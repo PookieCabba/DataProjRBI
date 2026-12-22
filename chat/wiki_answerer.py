@@ -33,8 +33,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_WIKI_DIR = Path("wiki")
 DEFAULT_WIKI_CACHE_DIR = Path("data/wiki_index_cache")
-WIKI_CONTEXT_TOKEN_BUDGET = 2000
+WIKI_CONTEXT_TOKEN_BUDGET = 2300
 DEFINITIONS_PAGE_PATH = "data/definitions.md"
+DEFINITION_TOP_K = 3
+DEFINITION_MIN_SCORE = 0.35
 _META_FILES: frozenset[str] = frozenset({"AGENTS.md", "index.md", "log.md"})
 
 _DEFINITION_Q_RE = re.compile(
@@ -195,6 +197,157 @@ def is_definition_question(question: str) -> bool:
     return bool(_DEFINITION_Q_RE.search(question or ""))
 
 
+def parse_definition_rows(body: str) -> list[dict[str, str]]:
+    """Parse ``| Term | Definition | Citation |`` Markdown table rows from definitions.md."""
+    rows: list[dict[str, str]] = []
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if not (line.startswith("|") and line.endswith("|")):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        term, definition, citation = cells[0], cells[1], cells[2]
+        if not term or not definition:
+            continue
+        if term.lower() == "term" and definition.lower().startswith("definition"):
+            continue
+        if set(term.replace("-", "").replace(":", "").strip()) == set():
+            continue
+        rows.append(
+            {
+                "term": term,
+                "definition": definition,
+                "citation": citation,
+            }
+        )
+    return rows
+
+
+def _get_definition_row_vectors(
+    rows: list[dict[str, str]],
+    content_hash: str,
+    embed_model: str,
+    cache_dir: Path | str = DEFAULT_WIKI_CACHE_DIR,
+) -> list[list[float]]:
+    """Return cached or freshly computed embeddings for ``term + definition`` of each row."""
+    if not rows:
+        return []
+
+    cache_key_hash = hashlib.sha256(
+        f"{embed_model}\n{content_hash}".encode("utf-8")
+    ).hexdigest()
+    cache_path = Path(cache_dir) / "definition_vectors.json"
+
+    if cache_path.is_file():
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if (
+                isinstance(cached, dict)
+                and cached.get("defs_hash") == cache_key_hash
+                and isinstance(cached.get("vectors"), list)
+                and len(cached["vectors"]) == len(rows)
+            ):
+                return [[float(x) for x in v] for v in cached["vectors"]]
+        except (OSError, ValueError, TypeError):
+            pass
+
+    texts = [f"{r['term']}\n{r['definition']}".strip() for r in rows]
+    vectors = _embed_texts(texts, embed_model)
+
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(
+            json.dumps(
+                {
+                    "defs_hash": cache_key_hash,
+                    "embed_model": embed_model,
+                    "terms": [r["term"] for r in rows],
+                    "vectors": vectors,
+                }
+            ),
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        logger.warning("Failed to write definition embedding cache at %s: %s", cache_path, exc)
+
+    return vectors
+
+
+def select_definition_rows(
+    question: str,
+    defs_page: dict[str, Any] | None,
+    top_k: int = DEFINITION_TOP_K,
+    min_score: float = DEFINITION_MIN_SCORE,
+    embed_model: str = "BAAI/bge-small-en-v1.5",
+    cache_dir: Path | str = DEFAULT_WIKI_CACHE_DIR,
+    sub_questions: list[str] | None = None,
+    query_vectors: list[list[float]] | None = None,
+) -> list[dict[str, Any]]:
+    """Select top-``top_k`` definition rows by cosine similarity (>= ``min_score``)."""
+    if defs_page is None:
+        return []
+    rows = parse_definition_rows(str(defs_page.get("body") or ""))
+    if not rows:
+        return []
+
+    row_vectors = _get_definition_row_vectors(
+        rows,
+        content_hash=str(defs_page.get("content_hash") or ""),
+        embed_model=embed_model,
+        cache_dir=cache_dir,
+    )
+    if query_vectors is None:
+        queries = [question.strip()] + [
+            sq.strip() for sq in (sub_questions or []) if sq and sq.strip()
+        ]
+        formatted_queries = [_format_query(q, embed_model) for q in queries if q]
+        query_vectors = _embed_texts(formatted_queries, embed_model)
+
+    scored: list[tuple[float, int, dict[str, Any]]] = []
+    for idx, (row, r_vec) in enumerate(zip(rows, row_vectors)):
+        best_sim = max(
+            (_cosine_similarity(q_vec, r_vec) for q_vec in query_vectors),
+            default=0.0,
+        )
+        if best_sim >= min_score:
+            row_copy: dict[str, Any] = dict(row)
+            row_copy["score"] = best_sim
+            scored.append((best_sim, -idx, row_copy))
+
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in scored[: max(1, int(top_k))]]
+
+
+def _build_definitions_block_page(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Format selected definition rows into a compact, non-truncatable Definitions block."""
+    body_lines = [
+        "## Definitions",
+        "",
+        "| Term | Definition | Citation |",
+        "| --- | --- | --- |",
+    ]
+    sources: list[str] = []
+    for row in rows:
+        body_lines.append(f"| {row['term']} | {row['definition']} | {row['citation']} |")
+        for match in _INLINE_CITE_RE.finditer(str(row.get("citation") or "")):
+            raw_ref = match.group(1).strip()
+            if raw_ref and raw_ref not in sources:
+                sources.append(raw_ref)
+
+    return {
+        "path": DEFINITIONS_PAGE_PATH,
+        "title": "Definitions",
+        "type": "data",
+        "summary": "Top matching statutory definitions.",
+        "sources": sources,
+        "related": [],
+        "body": "\n".join(body_lines),
+        "score": max((float(r.get("score") or 0.0) for r in rows), default=0.0),
+        "protected": True,
+    }
+
+
 def select_wiki_pages(
     question: str,
     pages: list[dict[str, Any]],
@@ -202,43 +355,54 @@ def select_wiki_pages(
     embed_model: str = "BAAI/bge-small-en-v1.5",
     cache_dir: Path | str = DEFAULT_WIKI_CACHE_DIR,
     sub_questions: list[str] | None = None,
+    def_top_k: int = DEFINITION_TOP_K,
+    def_min_score: float = DEFINITION_MIN_SCORE,
 ) -> list[dict[str, Any]]:
-    """Select top-``k`` wiki pages by cosine similarity, appending definitions.md for definition queries."""
+    """Select top-``k`` non-definition wiki pages and prepend a compact Definitions block if any rows match."""
     if not pages:
         return []
 
-    page_vectors = _get_page_vectors(pages, embed_model=embed_model, cache_dir=cache_dir)
+    defs_page = next((p for p in pages if p["path"] == DEFINITIONS_PAGE_PATH), None)
+    normal_pages = [p for p in pages if p["path"] != DEFINITIONS_PAGE_PATH]
+
     queries = [question.strip()] + [
         sq.strip() for sq in (sub_questions or []) if sq and sq.strip()
     ]
     formatted_queries = [_format_query(q, embed_model) for q in queries if q]
     query_vectors = _embed_texts(formatted_queries, embed_model)
 
-    scored: list[tuple[float, int, dict[str, Any]]] = []
-    for idx, (page, p_vec) in enumerate(zip(pages, page_vectors)):
-        best_sim = max(
-            (_cosine_similarity(q_vec, p_vec) for q_vec in query_vectors),
-            default=0.0,
+    selected: list[dict[str, Any]] = []
+
+    matched_defs = select_definition_rows(
+        question=question,
+        defs_page=defs_page,
+        top_k=def_top_k,
+        min_score=def_min_score,
+        embed_model=embed_model,
+        cache_dir=cache_dir,
+        sub_questions=sub_questions,
+        query_vectors=query_vectors,
+    )
+    if matched_defs:
+        selected.append(_build_definitions_block_page(matched_defs))
+
+    if normal_pages:
+        page_vectors = _get_page_vectors(
+            normal_pages, embed_model=embed_model, cache_dir=cache_dir
         )
-        page_copy = dict(page)
-        page_copy["score"] = best_sim
-        scored.append((best_sim, -idx, page_copy))
-
-    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    top_k = max(1, int(k))
-    selected = [item[2] for item in scored[:top_k]]
-
-    if is_definition_question(question) and not any(
-        p["path"] == DEFINITIONS_PAGE_PATH for p in selected
-    ):
-        defs_page = next((p for p in pages if p["path"] == DEFINITIONS_PAGE_PATH), None)
-        if defs_page is not None:
-            defs_copy = dict(defs_page)
-            defs_copy["score"] = next(
-                (sim for sim, _, p in scored if p["path"] == DEFINITIONS_PAGE_PATH),
-                0.0,
+        scored: list[tuple[float, int, dict[str, Any]]] = []
+        for idx, (page, p_vec) in enumerate(zip(normal_pages, page_vectors)):
+            best_sim = max(
+                (_cosine_similarity(q_vec, p_vec) for q_vec in query_vectors),
+                default=0.0,
             )
-            selected.append(defs_copy)
+            page_copy = dict(page)
+            page_copy["score"] = best_sim
+            scored.append((best_sim, -idx, page_copy))
+
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        top_k = max(1, int(k))
+        selected.extend(item[2] for item in scored[:top_k])
 
     return selected
 
@@ -290,7 +454,7 @@ def budget_wiki_pages(
     pages: list[dict[str, Any]],
     token_budget: int = WIKI_CONTEXT_TOKEN_BUDGET,
 ) -> list[dict[str, Any]]:
-    """Cap total wiki page text at ``token_budget`` tokens, truncating lowest-ranked pages first while keeping Sources."""
+    """Cap total wiki page text at ``token_budget`` tokens, truncating lowest-ranked non-protected pages first while keeping Sources."""
     if not pages:
         return []
 
@@ -300,11 +464,13 @@ def budget_wiki_pages(
     if total_tokens <= token_budget:
         return working
 
-    # Truncate from lowest-ranked page upward while keeping each page's ## Sources section.
+    # Truncate from lowest-ranked page upward; never truncate protected pages (e.g. Definitions block).
     for idx in range(len(working) - 1, -1, -1):
         excess = total_tokens - token_budget
         if excess <= 0:
             break
+        if working[idx].get("protected") or working[idx].get("path") == DEFINITIONS_PAGE_PATH:
+            continue
         current_tokens = estimate_tokens(blocks[idx])
         target_tokens = max(0, current_tokens - excess)
         new_body = _truncate_body_keeping_sources(working[idx], target_tokens)
