@@ -317,6 +317,7 @@ def summarize_by_mode(rows: list[dict[str, Any]], modes: list[str]) -> list[dict
         live_calls = sum(int(r["live_calls"]) for r in m_rows)
         cache_hits = sum(int(r["cache_hits"]) for r in m_rows)
         invalid_dropped = sum(int(r["invalid_citations_dropped"]) for r in m_rows)
+        empty_replies = sum(1 for r in m_rows if r.get("reason") == "empty_response")
 
         summaries.append(
             {
@@ -337,6 +338,7 @@ def summarize_by_mode(rows: list[dict[str, Any]], modes: list[str]) -> list[dict
                 "cache_hits": cache_hits,
                 "total_llm_calls": live_calls + cache_hits,
                 "invalid_citations_dropped": invalid_dropped,
+                "empty_replies": empty_replies,
             }
         )
     return summaries
@@ -353,8 +355,8 @@ def _fmt_float(val: float | None) -> str:
 def render_summary_table(summaries: list[dict[str, Any]]) -> str:
     """Render the Markdown summary table per mode."""
     lines = [
-        "| Mode | Questions | Avg Recall | Avg Precision | Unanswerable Pass | Avg Prompt Tokens | P50 Latency (ms) | LLM Calls (live / cache) | Invalid Cites Dropped |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Mode | Questions | Avg Recall | Avg Precision | Unanswerable Pass | Avg Prompt Tokens | P50 Latency (ms) | LLM Calls (live / cache) | Invalid Cites Dropped | Empty Replies |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for s in summaries:
         unans_str = (
@@ -367,7 +369,7 @@ def render_summary_table(summaries: list[dict[str, Any]]) -> str:
             f"{_fmt_pct(s['avg_precision'])} | {unans_str} | "
             f"{s['avg_prompt_tokens']:.1f} | {s['p50_latency_ms']:.1f} | "
             f"{s['total_llm_calls']} ({s['live_calls']} / {s['cache_hits']}) | "
-            f"{s['invalid_citations_dropped']} |"
+            f"{s['invalid_citations_dropped']} | {s['empty_replies']} |"
         )
     return "\n".join(lines)
 

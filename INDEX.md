@@ -239,6 +239,7 @@ Pytest unit and integration test suite.
 - `tests/test_context.py` - Mocked unit tests for compact per-turn conversation context (chat/context.py).
 - `tests/test_data_followups.py` - Mocked unit tests for data follow-ups (state, router, orchestrator).
 - `tests/test_db_seed_and_schema.py` - Pytest suite for db.seed, db.schema, and customer_data_dictionary.csv (Step 2D-0).
+- `tests/test_empty_response.py` - No description yet
 - `tests/test_error_handling.py` - Mocked unit tests for LLM error classification, 3s single retry, no history pollution, and 140-char excerpts.
 - `tests/test_export_chunks.py` - Tests for scripts/export_chunks.py.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.

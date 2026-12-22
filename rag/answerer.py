@@ -8,10 +8,11 @@ from pathlib import Path
 import re
 import time
 from typing import Any
+import httpx
 
 from chat.context import estimate_tokens
 from config import Config, load_config
-from llm.client import LLMConfigError, generate
+from llm.client import LLMConfigError, LLMEmptyResponseError, generate
 from rag.retriever import search, search_multi, search_with_anchors
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ MAX_RELATED_EXCERPT_CHARS = 250
 AI_BUSY_MESSAGE = "The AI service is busy right now. Please try again in a minute."
 AI_NOT_CONFIGURED_MESSAGE = "The AI service is not configured. Please contact the administrator."
 AI_ERROR_MESSAGE = "The AI service encountered an unexpected error. Please contact the administrator."
+AI_EMPTY_MESSAGE = "The AI returned an empty answer. Please ask the question again."
 RETRYABLE_ERROR_REASONS: frozenset[str] = frozenset({"rate_limited", "service_busy", "timeout"})
 ERROR_RETRY_DELAY_SECONDS = 3.0
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
@@ -189,6 +191,12 @@ def classify_llm_error(exc: Exception) -> str:
     """Map an LLM exception to 'config_error' | 'rate_limited' | 'service_busy' | 'timeout' | 'llm_error'."""
     if isinstance(exc, LLMConfigError):
         return "config_error"
+    if isinstance(exc, LLMEmptyResponseError):
+        return "empty_response"
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.TransportError):
+        return "service_busy"
     if isinstance(exc, TimeoutError):
         return "timeout"
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
@@ -226,6 +234,8 @@ def user_message_for_error_reason(reason: str) -> str:
     """Return user-facing error message: config notice for config_error, busy only for 429/timeout."""
     if reason == "config_error":
         return AI_NOT_CONFIGURED_MESSAGE
+    if reason == "empty_response":
+        return AI_EMPTY_MESSAGE
     if reason in {"rate_limited", "timeout"}:
         return AI_BUSY_MESSAGE
     return AI_ERROR_MESSAGE
@@ -448,6 +458,8 @@ def _derive_coverage_from_parts(raw_parts: object) -> tuple[str | None, list[dic
 def _parse_llm_json(raw: str) -> tuple[str, list[str], str, list[dict[str, Any]], bool]:
     """Safely parse LLM JSON into ``(answer, cited_paras, coverage, parts, is_truncated)``."""
     cleaned = raw.strip()
+    if not cleaned:
+        return AI_EMPTY_MESSAGE, [], "error", [], False
     fence_match = _JSON_FENCE_RE.match(cleaned)
     if fence_match:
         cleaned = fence_match.group(1).strip()

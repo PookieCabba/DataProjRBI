@@ -148,9 +148,13 @@ class DiskLLMCache:
         row = self._con.execute(
             "SELECT response FROM llm_cache WHERE cache_key = ?", (key,)
         ).fetchone()
-        return str(row[0]) if row is not None else None
+        if row is None or not str(row[0]).strip():
+            return None
+        return str(row[0])
 
     def set(self, key: str, provider: str, model: str, response: str) -> None:
+        if not str(response).strip():
+            return
         now = datetime.now(timezone.utc).isoformat()
         self._con.execute(
             """

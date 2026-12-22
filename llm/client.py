@@ -63,6 +63,19 @@ class LLMRateLimitError(RuntimeError):
         self.daily_limit_reached = daily_limit_reached
 
 
+class LLMEmptyResponseError(RuntimeError):
+    """Provider returned HTTP 200 but no visible answer text."""
+
+    def __init__(self, finish_reason: str | None, completion_tokens: int | None) -> None:
+        super().__init__(
+            f"LLM returned an empty response (finish_reason={finish_reason!r}, "
+            f"completion_tokens={completion_tokens})"
+        )
+        self.code = None
+        self.finish_reason = finish_reason
+        self.completion_tokens = completion_tokens
+
+
 def record_usage(prompt_tokens: int, completion_tokens: int, total_tokens: int | None = None) -> None:
     """Record token usage for the most recent LLM call on the current thread."""
     total = total_tokens if total_tokens is not None else (prompt_tokens + completion_tokens)
@@ -143,6 +156,8 @@ def _is_retryable_error(exc: Exception) -> bool:
     if isinstance(exc, errors.APIError):
         code = getattr(exc, "code", None)
         return code == 429 or (isinstance(code, int) and code >= 500)
+    if isinstance(exc, httpx.TransportError):
+        return True
     return isinstance(exc, (TimeoutError, ConnectionError, OSError))
 
 
@@ -312,9 +327,13 @@ def _call_groq(
         record_usage(p_tok, c_tok, t_tok)
 
     choices = data.get("choices") or []
-    if not choices:
-        return ""
-    return str(choices[0].get("message", {}).get("content") or "").strip()
+    first = choices[0] if choices else {}
+    content = str((first.get("message") or {}).get("content") or "").strip()
+    finish_reason = first.get("finish_reason")
+    if not content:
+        c_tok = int(usage.get("completion_tokens") or 0) if isinstance(usage, dict) else None
+        raise LLMEmptyResponseError(finish_reason, c_tok)
+    return content
 
 
 _PROVIDERS: dict[str, ProviderFn] = {
@@ -369,6 +388,7 @@ def generate(
     max_total_attempts = MAX_429_RETRIES + 1
     last_exc: Exception | None = None
 
+    empty_retries_done = 0
     for attempt_idx in range(max_total_attempts):
         try:
             reply = provider_fn(
@@ -411,6 +431,27 @@ def generate(
                 MAX_429_RETRIES,
             )
             time.sleep(wait_s)
+        except LLMEmptyResponseError as exc:
+            last_exc = exc
+            logger.warning(
+                "Empty LLM reply (finish_reason=%r, completion_tokens=%s) on attempt %d.",
+                exc.finish_reason,
+                exc.completion_tokens,
+                attempt_idx + 1,
+            )
+            _log_call(
+                log_path=log_path,
+                provider=cfg.llm_provider,
+                model=cfg.llm_model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                response="",
+                usage=get_last_usage(),
+            )
+            if empty_retries_done >= 1:
+                raise
+            empty_retries_done += 1
+            max_output_tokens = max_output_tokens * 2 if max_output_tokens else 4000
         except errors.APIError as exc:
             if _is_auth_or_not_found_gemini_error(exc):
                 code = getattr(exc, "code", None)
