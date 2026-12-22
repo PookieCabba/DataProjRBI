@@ -42,6 +42,7 @@ class Config:
     glossary_enabled: bool = True
     rules_mode: str = "rag"
     wiki_top_k: int = 3
+    wiki_use_answers: bool = False
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -108,6 +109,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
             f"Environment variable RULES_MODE must be 'rag', 'wiki', or 'wiki_rag', got {rules_mode!r}."
         )
     wiki_top_k_raw = os.getenv("WIKI_TOP_K", "3").strip() or "3"
+    wiki_use_answers_raw = os.getenv("WIKI_USE_ANSWERS", "true").strip().lower()
     cache_max_entries_raw = os.getenv("CACHE_MAX_ENTRIES", "100").strip() or "100"
     cache_ttl_seconds_raw = os.getenv("CACHE_TTL_SECONDS", "1800").strip() or "1800"
     cache_backend = os.getenv("CACHE_BACKEND", "memory").strip().lower() or "memory"
@@ -173,5 +175,6 @@ def load_config(env_path: str | Path | None = None) -> Config:
         glossary_enabled=glossary_enabled_raw in ("1", "true", "yes", "on"),
         rules_mode=rules_mode,
         wiki_top_k=_parse_positive_int("WIKI_TOP_K", wiki_top_k_raw),
+        wiki_use_answers=wiki_use_answers_raw in ("1", "true", "yes", "on"),
     )
 

@@ -82,6 +82,7 @@ class ChatResponse:
     data_question: str | None = None
     assumptions: list[str] = field(default_factory=list)
     missing_data: list[str] = field(default_factory=list)
+    can_save_to_wiki: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready dict representation."""
@@ -790,6 +791,17 @@ def handle(
                 error=None,
                 related_sections=related_sections,
             )
+            if cov == "full" and citations and not rag_res.get("unverified_citations"):
+                sessions.add_savable_answer(
+                    cleaned_sid,
+                    standalone,
+                    {
+                        "answer": ans_text,
+                        "cited_paras": [c["para_path"] for c in citations],
+                        "related_pages": list(rag_res.get("wiki_pages") or []),
+                    },
+                )
+                response.can_save_to_wiki = True
     elif route == "data":
         response = _handle_data_route(
             session_id=cleaned_sid,

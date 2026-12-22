@@ -8,6 +8,7 @@ Usage (do NOT run without API key / cache):
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import json
 from pathlib import Path
 import re
@@ -327,7 +328,7 @@ def evaluate_hybrid_bank(
     llm_cache_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], LLMTracker]:
     """Run ``run_hybrid`` over ``items`` and score each result against ``db_path``."""
-    cfg = config or load_config()
+    cfg = replace(config or load_config(), wiki_use_answers=False)
     cache = DiskLLMCache(llm_cache_path) if llm_cache_path is not None else None
     tracker = LLMTracker(budget=None, cache=cache, cache_only=False)
     results: list[dict[str, Any]] = []

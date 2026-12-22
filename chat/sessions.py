@@ -9,11 +9,13 @@ from chat.state import DataSessionState
 
 MAX_TURNS_PER_SESSION = 20
 MAX_SESSIONS = 100
+MAX_SAVABLE_ANSWERS = 20
 
 _lock = threading.Lock()
 _sessions: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
 _data_states: dict[str, DataSessionState] = {}
 _contexts: dict[str, SessionContext] = {}
+_savable_answers: dict[str, OrderedDict[str, dict[str, Any]]] = {}
 
 
 def _touch_session(session_id: str) -> None:
@@ -27,6 +29,7 @@ def _touch_session(session_id: str) -> None:
         evicted_sid, _ = _sessions.popitem(last=False)
         _data_states.pop(evicted_sid, None)
         _contexts.pop(evicted_sid, None)
+        _savable_answers.pop(evicted_sid, None)
 
 
 def get_history(session_id: str) -> list[dict[str, Any]]:
@@ -103,12 +106,31 @@ def get_last_data_state(session_id: str) -> DataSessionState | None:
         return _data_states.get(session_id)
 
 
+def add_savable_answer(session_id: str, question: str, record: dict[str, Any]) -> None:
+    """Remember a rules answer that the user may file into the wiki (newest 20 per session)."""
+    with _lock:
+        _touch_session(session_id)
+        answers = _savable_answers.setdefault(session_id, OrderedDict())
+        answers[question] = dict(record)
+        answers.move_to_end(question)
+        while len(answers) > MAX_SAVABLE_ANSWERS:
+            answers.popitem(last=False)
+
+
+def get_savable_answer(session_id: str, question: str) -> dict[str, Any] | None:
+    """Return the remembered rules answer for ``question`` in ``session_id``, if any."""
+    with _lock:
+        record = _savable_answers.get(session_id, {}).get(question)
+        return dict(record) if record is not None else None
+
+
 def reset_session(session_id: str) -> bool:
     """Clear stored history, context, and data state for ``session_id``."""
     with _lock:
         existed = _sessions.pop(session_id, None) is not None
         state_existed = _data_states.pop(session_id, None) is not None
         ctx_existed = _contexts.pop(session_id, None) is not None
+        _savable_answers.pop(session_id, None)
         return existed or state_existed or ctx_existed
 
 
@@ -118,3 +140,4 @@ def clear_all() -> None:
         _sessions.clear()
         _data_states.clear()
         _contexts.clear()
+        _savable_answers.clear()

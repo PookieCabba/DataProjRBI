@@ -595,7 +595,7 @@ def run_comparison(
                         partial = True
                         break
                     tracker.reset_item()
-                    mode_cfg = replace(config, rules_mode=mode)
+                    mode_cfg = replace(config, rules_mode=mode, wiki_use_answers=False)
                     t0 = time.perf_counter()
                     try:
                         res = get_rules_answer(

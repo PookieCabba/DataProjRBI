@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import pandas as pd
@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from cache import clear_all_caches, get_all_cache_stats
 from chat import orchestrator, sessions
+from chat.wiki_fileback import WikiSaveError, save_answer_page
 from config import load_config
 from db.schema import get_schema_text
 from pipeline.run import Result, answer_question
@@ -140,6 +141,21 @@ class ResetChatRequest(BaseModel):
         return cleaned
 
 
+class SaveToWikiRequest(BaseModel):
+    """Request body for POST /api/wiki/save."""
+
+    session_id: str = Field(..., min_length=1, max_length=100)
+    question: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("session_id", "question")
+    @classmethod
+    def _must_not_be_blank(cls, value: str) -> str:
+        cleaned = sanitize_text_input(value)
+        if not cleaned:
+            raise ValueError("Field must not be empty.")
+        return cleaned
+
+
 def _to_json_value(value: Any) -> Any:
     """Convert numpy/pandas/date values into JSON-safe Python primitives."""
     if value is None:
@@ -241,6 +257,26 @@ def chat_reset(payload: ResetChatRequest) -> dict[str, Any]:
     """Clear in-memory conversation history for ``session_id``."""
     cleared = sessions.reset_session(payload.session_id)
     return {"status": "ok", "session_id": payload.session_id, "cleared": cleared}
+
+
+@app.post("/api/wiki/save")
+def wiki_save(payload: SaveToWikiRequest) -> dict[str, str]:
+    """File a rules answer this server gave earlier in the session as a wiki answers/ page."""
+    record = sessions.get_savable_answer(payload.session_id, payload.question)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="This answer is no longer available. Please ask the question again.",
+        )
+    try:
+        return save_answer_page(
+            question=payload.question,
+            answer=str(record["answer"]),
+            cited_paras=list(record["cited_paras"]),
+            related_pages=list(record["related_pages"]),
+        )
+    except WikiSaveError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/cache/stats")

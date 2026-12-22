@@ -87,8 +87,11 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     return parsed, body
 
 
-def load_wiki_pages(wiki_dir: Path | str = DEFAULT_WIKI_DIR) -> list[dict[str, Any]]:
-    """Load all wiki content pages under ``wiki_dir``, skipping AGENTS.md, index.md, log.md."""
+def load_wiki_pages(
+    wiki_dir: Path | str = DEFAULT_WIKI_DIR,
+    include_answers: bool = False,
+) -> list[dict[str, Any]]:
+    """Load wiki content pages, skipping AGENTS.md, index.md, log.md (and answers/ by default)."""
     root = Path(wiki_dir)
     if not root.is_dir():
         return []
@@ -97,6 +100,8 @@ def load_wiki_pages(wiki_dir: Path | str = DEFAULT_WIKI_DIR) -> list[dict[str, A
     for md_file in sorted(root.rglob("*.md")):
         rel = md_file.relative_to(root)
         if len(rel.parts) == 1 and rel.name in _META_FILES:
+            continue
+        if rel.parts[0] == "answers" and not include_answers:
             continue
         raw_text = md_file.read_text(encoding="utf-8")
         fm, body = _parse_frontmatter(raw_text)
@@ -595,7 +600,10 @@ def retrieve_wiki_context(
         "sections were found. Please try rephrasing your question with more specific terms."
     )
 
-    pages = load_wiki_pages(wiki_dir=wiki_dir)
+    pages = load_wiki_pages(
+        wiki_dir=wiki_dir,
+        include_answers=bool(getattr(cfg, "wiki_use_answers", False)),
+    )
     if not pages:
         return {
             "coverage": "none",
@@ -683,7 +691,10 @@ def wiki_answer(
     """Answer a rules question strictly from selected wiki pages with validated Para citations."""
     _ = anchor_paras
     cfg = config or load_config()
-    pages = load_wiki_pages(wiki_dir=wiki_dir)
+    pages = load_wiki_pages(
+        wiki_dir=wiki_dir,
+        include_answers=bool(getattr(cfg, "wiki_use_answers", False)),
+    )
 
     if not pages:
         return {
