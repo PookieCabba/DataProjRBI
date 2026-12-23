@@ -27,4 +27,3 @@ Use these exact SQL mappings when translating bank-analyst questions against the
 | **last KYC update** / periodic updation date | `LAST_KYC_UPDATE_DATE` | Stored as ISO text `YYYY-MM-DD`, always `>= CUSTOMER_CREATION_DATE` and `<= today`. |
 | **never updated KYC** / KYC unchanged since onboarding | `LAST_KYC_UPDATE_DATE = CUSTOMER_CREATION_DATE` | Customers whose KYC has not been updated since account creation. |
 | **Not Applicable (`NA`)** vs missing (`NULL`) | `MINOR_FLAG = 'NA'` / `SENIOR_CITIZEN_FLAG = 'NA'` | String `'NA'` marks non-individual accounts; missing values are SQL `IS NULL` or `TRIM(col) = ''`. |
-

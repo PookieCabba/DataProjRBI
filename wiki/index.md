@@ -48,6 +48,7 @@ Master catalogue of all wiki pages, grouped by `type`. Maintained per [AGENTS.md
 | Page | Summary | Sources |
 | --- | --- | --- |
 | [FPI Simplified KYC Document Schedule & Categories](data/fpi-kyc-documents-table.md) | Reference tables from Para 49(2) detailing mandatory and exempted KYC documents for Category I, II, and III Foreign Portfolio Investors (FPIs) under PIS and eligible investor definitions. | 2 |
+| [Bank Terms and SQL Mappings](data/bank-terms.md) | Bank terms used in customer data questions, their exact SQL mapping, and the related KYC rule where one exists. Source for llm/glossary.md. | 5 |
 | [KYC Directions 2025 — Statutory & Regulatory Definitions](data/definitions.md) | Complete reference table of every defined term in Chapter I (Paras 3 and 5) of the RBI KYC Directions 2025 with exact sub-clause citations. | 45 |
 | [Record Retention Periods, Reporting Deadlines, and Operational Thresholds (Chapters VII–X & Annexes I–II)](data/retention-deadlines-and-thresholds.md) | Reference table of statutory record-retention periods, sanctions/CKYCR/debit-hold/wire/annex deadlines, and ₹50,000 operational thresholds from Chapters VII to X and Annexes I–II with per-row citations. | 32 |
 

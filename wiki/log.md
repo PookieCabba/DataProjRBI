@@ -222,3 +222,7 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-23] ingest | How often should KYC be updated for high-risk customers?
 
 - Saved answer page [answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md](answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md) from the chat.
+
+## [2026-12-23] ingest | Bank Terms and SQL Mappings
+
+- Created [data/bank-terms.md](data/bank-terms.md) from `llm/glossary.md`, which is now generated from this page.

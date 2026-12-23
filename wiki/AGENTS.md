@@ -104,7 +104,7 @@ Every cited Para path (both in frontmatter `sources` and inline `[Para ..., p. .
 
 ## 6. Non-Negotiable Rules
 
-1. **Never state a fact without a Para citation.** Every regulatory requirement, threshold, deadline, or definition written in a wiki page must be directly supported by an inline citation like `[Para 42(1), p. 42]` from the chunk store. Do not infer, extrapolate, or add uncited background knowledge.
+1. **Never state a fact without a Para citation.** Every regulatory requirement, threshold, deadline, or definition written in a wiki page must be directly supported by an inline citation like `[Para 42(1), p. 42]` from the chunk store. Do not infer, extrapolate, or add uncited background knowledge. The one exception is `wiki/data/bank-terms.md`: its SQL mappings are project conventions, so only its `KYC Rule` column carries citations. After editing that page, run `venv/bin/python scripts/build_glossary.py`; never edit `llm/glossary.md` by hand.
 2. **Never edit raw sources.** Files under `data/circular/` (including `kyc_directions_2025.pdf`, `chunks.jsonl`, `pages.jsonl`, and exported `data/circular/chunks/*.md`) are strictly read-only inputs. Never modify them when editing the wiki.
 3. **Update `wiki/index.md` on every change.** Whenever a page is added, renamed, deleted, or its summary/source count changes, update `wiki/index.md` so it catalogues every wiki page and nothing else.
 4. **Append to `wiki/log.md` on every change.** `wiki/log.md` is strictly append-only. Never rewrite or delete prior entries. Every change appends a new heading in the format:

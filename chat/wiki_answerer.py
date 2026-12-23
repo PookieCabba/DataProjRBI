@@ -35,6 +35,7 @@ DEFAULT_WIKI_DIR = Path("wiki")
 DEFAULT_WIKI_CACHE_DIR = Path("data/wiki_index_cache")
 WIKI_CONTEXT_TOKEN_BUDGET = 2300
 DEFINITIONS_PAGE_PATH = "data/definitions.md"
+BANK_TERMS_PAGE_PATH = "data/bank-terms.md"
 DEFINITION_TOP_K = 3
 DEFINITION_MIN_SCORE = 0.35
 _META_FILES: frozenset[str] = frozenset({"AGENTS.md", "index.md", "log.md"})
@@ -102,6 +103,8 @@ def load_wiki_pages(
         if len(rel.parts) == 1 and rel.name in _META_FILES:
             continue
         if rel.parts[0] == "answers" and not include_answers:
+            continue
+        if rel.as_posix() == BANK_TERMS_PAGE_PATH:  # SQL mappings, not RBI rules
             continue
         raw_text = md_file.read_text(encoding="utf-8")
         fm, body = _parse_frontmatter(raw_text)

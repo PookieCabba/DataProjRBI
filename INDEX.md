@@ -220,6 +220,7 @@ RBI KYC circular PDF extraction, chunking, indexing, retrieval, and grounded ans
 
 Standalone developer utility and index-generation scripts.
 
+- `scripts/build_glossary.py` - Generate llm/glossary.md from the table in wiki/data/bank-terms.md (the one place to edit terms).
 - `scripts/build_index.py` - Generate INDEX.md at the repository root listing project files and one-line descriptions.
 - `scripts/export_chunks.py` - Export the RAG JSONL chunk store as plain-text Markdown files grouped by chapter.
 - `scripts/index_descriptions.yaml` - Fallback file descriptions and folder summaries for INDEX.md generation.
@@ -238,6 +239,7 @@ Pytest unit and integration test suite.
 - `tests/test_anchor_retrieval.py` - Unit tests with fake chunks for anchor-scoped rules follow-up retrieval.
 - `tests/test_api.py` - Pytest suite for FastAPI HTTP endpoints in api.main using TestClient.
 - `tests/test_bank_eval_compare.py` - Unit tests for execution-accuracy comparison logic in eval/run_bank_eval.py.
+- `tests/test_build_glossary.py` - Tests for scripts/build_glossary.py, which keeps llm/glossary.md in step with the wiki.
 - `tests/test_cache.py` - Mocked unit and API tests for cache/result_cache.py, cache/sql_cache.py, and cache endpoints.
 - `tests/test_cache_backends.py` - Mocked unit tests for CacheBackend, InMemoryBackend, and fail-open HazelcastBackend.
 - `tests/test_capped_transform.py` - A follow-up transform on a result that hit the row cap must re-query the DB, not reuse the cut-off rows.
@@ -277,6 +279,7 @@ Pytest unit and integration test suite.
 
 - `wiki/AGENTS.md` - Wiki Schema & Agent Instructions (`wiki/AGENTS.md`)
 - `wiki/answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md` - How often should KYC be updated for high-risk customers?
+- `wiki/data/bank-terms.md` - Bank Terms and SQL Mappings
 - `wiki/data/definitions.md` - KYC Directions 2025 — Statutory & Regulatory Definitions
 - `wiki/data/fpi-kyc-documents-table.md` - FPI Simplified KYC Document Schedule & Categories
 - `wiki/data/retention-deadlines-and-thresholds.md` - Record Retention Periods, Reporting Deadlines, and Operational Thresholds (Chapters VII–X)
