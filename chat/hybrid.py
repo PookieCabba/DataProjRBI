@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-from chat.wiki_answerer import retrieve_wiki_context
+from chat.wiki_answerer import _load_chunk_store_index, retrieve_wiki_context
 from config import Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
@@ -26,10 +26,10 @@ from rag.answerer import (
     retrieve_excerpts,
     user_message_for_error_reason,
 )
+from rag.source_text import format_source_text
 
 logger = logging.getLogger(__name__)
 
-MAX_EXCERPT_CHARS = 300
 _SAMPLES_SUFFIX_RE = re.compile(r"\s*\|\s*Samples:.*$", re.MULTILINE)
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 _NUMERIC_TOKEN_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
@@ -253,6 +253,9 @@ def _parse_extraction_json(
             matched_para = str(matched_chunk.get("para_path", para_path)).strip()
             matched_pages = str(matched_chunk.get("pages", "")).strip()
             matched_text = str(matched_chunk.get("text", ""))
+            if matched_chunk.get("wiki_page"):
+                # A wiki page's text is our summary; the source panel must show the RBI text.
+                matched_text = str(_load_chunk_store_index().get(matched_para, {}).get("text", ""))
             verified_rules.append(
                 {
                     "para_path": matched_para,
@@ -267,7 +270,7 @@ def _parse_extraction_json(
                     {
                         "para_path": matched_para,
                         "pages": matched_pages,
-                        "excerpt": matched_text[:MAX_EXCERPT_CHARS],
+                        "excerpt": format_source_text(matched_text),
                     }
                 )
 

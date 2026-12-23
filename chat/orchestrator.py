@@ -35,13 +35,13 @@ from rag.answerer import (
     log_llm_failure,
     user_message_for_error_reason,
 )
+from rag.source_text import format_source_text
 
 logger = logging.getLogger(__name__)
 _last_related_sections: dict[str, list[dict[str, str]]] = {}
 
 DISCLAIMER = "AI-generated; verify against the source Directions"
 MAX_MESSAGE_CHARS = 500
-MAX_EXCERPT_CHARS = 300
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 _SMALLTALK_REPLY = (
@@ -125,7 +125,7 @@ def _build_citation_excerpts(
     citations: list[dict[str, str]],
     chunks_used: list[dict[str, Any]],
 ) -> list[dict[str, str]]:
-    """Attach a 300-char chunk excerpt to each verified citation."""
+    """Attach the full source paragraph to each verified citation."""
     chunk_by_para = {
         str(c.get("para_path", "")): str(c.get("text", ""))
         for c in chunks_used
@@ -139,7 +139,7 @@ def _build_citation_excerpts(
             {
                 "para_path": para_path,
                 "pages": pages,
-                "excerpt": text[:MAX_EXCERPT_CHARS],
+                "excerpt": format_source_text(text),
             }
         )
     return enriched

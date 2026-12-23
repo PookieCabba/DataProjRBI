@@ -31,7 +31,7 @@ def _clean_state(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_chat_rules_route_with_citations_excerpt(monkeypatch: pytest.MonkeyPatch) -> None:
-    """rules route calls rag.answerer.answer(standalone, sub_questions=...) and attaches 300-char excerpt."""
+    """rules route calls rag.answerer.answer(standalone, sub_questions=...) and attaches the full source text."""
     monkeypatch.setattr(
         "chat.router.generate",
         lambda *args, **kwargs: json.dumps(
@@ -69,7 +69,7 @@ def test_chat_rules_route_with_citations_excerpt(monkeypatch: pytest.MonkeyPatch
     assert captured_kwargs["sub_questions"] == ["periodic KYC intervals"]
     assert data["route"] == "rules"
     assert data["coverage"] == "full"
-    assert data["citations"] == [{"para_path": "42(1)", "pages": "42", "excerpt": "A" * 300}]
+    assert data["citations"] == [{"para_path": "42(1)", "pages": "42", "excerpt": "A" * 400}]
     assert data["disclaimer"] == "AI-generated; verify against the source Directions"
 
 

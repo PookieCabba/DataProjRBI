@@ -214,6 +214,7 @@ RBI KYC circular PDF extraction, chunking, indexing, retrieval, and grounded ans
 - `rag/extract.py` - Extract and conservatively clean page text from the RBI KYC Directions PDF.
 - `rag/index.py` - Build and persist the ChromaDB vector index from data/circular/chunks.jsonl.
 - `rag/retriever.py` - Retrieve relevant circular chunks using dense ChromaDB, optional BM25+RRF, and diversification.
+- `rag/source_text.py` - Format circular paragraphs for display: full text, without the PDF's line wrapping.
 - `rag/tables.py` - Extract FPI tables on pp. 50-52 with pdfplumber and replace mangled chunks in chunks.jsonl.
 
 ## scripts
@@ -266,6 +267,7 @@ Pytest unit and integration test suite.
 - `tests/test_router_leakage.py` - Leakage test ensuring router few-shot examples do not overlap eval/router_questions.json.
 - `tests/test_rules_compare.py` - Mock-LLM unit tests for eval/run_rules_compare.py.
 - `tests/test_security.py` - Security test suite (Step 2E-1): prompt injection, SQL validator, input guards, CORS, and prompt delimiters.
+- `tests/test_source_text.py` - Tests for the full source text shown in the citation side panel.
 - `tests/test_sql_guardrails.py` - Guardrail tests: system tables in subqueries are rejected and the row cap cannot be bypassed.
 - `tests/test_stress_fixes.py` - Unit tests for stress runner config/key checks, early stop, pacing, usage tokens, and late follow-ups.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.

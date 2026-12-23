@@ -16,7 +16,7 @@ from scripts.wiki_lint import lint_wiki
 
 MAX_TITLE_CHARS = 110
 MAX_SLUG_CHARS = 60
-MAX_EXCERPT_CHARS = 400
+MAX_EXCERPT_CHARS = 1200
 NO_PAGES_MARKER = "_No pages yet._"
 ANSWERS_HEADING_RE = re.compile(r"^## Answers\b.*$", re.MULTILINE)
 NEXT_HEADING_RE = re.compile(r"^## ", re.MULTILINE)
