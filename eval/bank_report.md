@@ -1,11 +1,11 @@
 # Bank Evaluation Report
 
-- **Generated (UTC):** 2026-12-23 06:06:17
+- **Generated (UTC):** 2026-12-23 06:50:17
 - **Run Status:** complete
 - **Mode:** single-turn
 - **Provider / Model:** `groq` / `openai/gpt-oss-120b`
 - **Filters:** split=`dev`, category=`all`, ids=`all`, limit=`None`
-- **LLM Calls:** live=`18`, cache_hits=`45`, budget=`70`
+- **LLM Calls:** live=`0`, cache_hits=`63`, budget=`70`
 
 ## Overall Accuracy
 
