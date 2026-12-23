@@ -218,3 +218,7 @@ Append-only chronological log of wiki operations. Never edit or delete prior ent
 ## [2026-12-21] update | Record Retention Periods, Reporting Deadlines, and Operational Thresholds
 
 - Added Annex-I and Annex-II timelines to [data/retention-deadlines-and-thresholds.md](data/retention-deadlines-and-thresholds.md), updated cross-links in [topics/sanctions-screening-uapa-wmd-fatf.md](topics/sanctions-screening-uapa-wmd-fatf.md), and updated `wiki/index.md`.
+
+## [2026-12-23] ingest | How often should KYC be updated for high-risk customers?
+
+- Saved answer page [answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md](answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md) from the chat.

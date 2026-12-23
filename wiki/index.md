@@ -53,7 +53,9 @@ Master catalogue of all wiki pages, grouped by `type`. Maintained per [AGENTS.md
 
 ## Answers (`answer`)
 
-_No pages yet._
+| Page | Summary | Sources |
+| --- | --- | --- |
+| [How often should KYC be updated for high-risk customers?](answers/how-often-should-kyc-be-updated-for-high-risk-customers-93dcd010.md) | Saved answer to: How often should KYC be updated for high-risk customers? (from Para 42(1)) | 1 |
 
 ## Source Summaries (`source-summary`)
 

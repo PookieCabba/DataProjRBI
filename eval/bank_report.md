@@ -1,22 +1,24 @@
 # Bank Evaluation Report
 
-- **Generated (UTC):** 2026-12-22 11:44:33
-- **Run Status:** partial (stopped: `daily_limit`)
+- **Generated (UTC):** 2026-12-23 06:06:17
+- **Run Status:** complete
 - **Mode:** single-turn
 - **Provider / Model:** `groq` / `openai/gpt-oss-120b`
 - **Filters:** split=`dev`, category=`all`, ids=`all`, limit=`None`
-- **LLM Calls:** live=`46`, cache_hits=`0`, budget=`70`
+- **LLM Calls:** live=`18`, cache_hits=`45`, budget=`70`
 
 ## Overall Accuracy
 
-- **Overall:** **43/44 (97.73%)**
-- **Answerable:** 43/44 (97.73%)
+- **Overall:** **61/62 (98.39%)**
+- **Answerable:** 57/58 (98.28%)
+- **Unanswerable:** 4/4 (100.00%)
 
 ## Accuracy by Category
 
 | Category | Passed | Total | Accuracy |
 | :--- | ---: | ---: | ---: |
 | `age_from_dob` | 3 | 3 | 100.00% |
+| `comparison_between_groups` | 3 | 3 | 100.00% |
 | `count` | 3 | 3 | 100.00% |
 | `creation_date_ranges` | 3 | 3 | 100.00% |
 | `date_year_month_buckets` | 3 | 3 | 100.00% |
@@ -29,16 +31,20 @@
 | `null_checks` | 2 | 3 | 66.67% |
 | `percentage_ratio` | 3 | 3 | 100.00% |
 | `pincode_prefix` | 3 | 3 | 100.00% |
-| `text_search_names` | 1 | 1 | 100.00% |
+| `risk_and_last_kyc_update` | 3 | 3 | 100.00% |
+| `sorting_and_limit` | 3 | 3 | 100.00% |
+| `text_search_names` | 3 | 3 | 100.00% |
+| `time_since_creation` | 3 | 3 | 100.00% |
 | `top_n` | 3 | 3 | 100.00% |
+| `unanswerable` | 4 | 4 | 100.00% |
 
 ## Accuracy by Difficulty
 
 | Difficulty | Passed | Total | Accuracy |
 | :--- | ---: | ---: | ---: |
-| `easy` | 18 | 18 | 100.00% |
-| `medium` | 13 | 14 | 92.86% |
-| `hard` | 12 | 12 | 100.00% |
+| `easy` | 25 | 25 | 100.00% |
+| `medium` | 19 | 20 | 95.00% |
+| `hard` | 17 | 17 | 100.00% |
 
 ## Failure Summary
 
