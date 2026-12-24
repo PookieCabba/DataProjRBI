@@ -12,6 +12,8 @@ import subprocess
 from typing import Any
 import unicodedata
 
+from rank_bm25 import BM25Okapi
+
 from config import Config, load_config
 from rag.answerer import DEFAULT_CHUNKS_PATH, _format_pages, user_message_for_error_reason
 
@@ -45,6 +47,8 @@ _PASSED_ENV_VARS: tuple[str, ...] = (
 )
 
 _MARKER_RE = re.compile(r"\s*\[(\d+(?:\s*[-–,]\s*\d+)*)\]")
+_MARKER_RUN_RE = re.compile(rf"(?:{_MARKER_RE.pattern})+")
+_WORD_RE = re.compile(r"[a-z0-9]+")
 _SUGGESTION_RE = re.compile(r"\n+(?:-{3,}\s*\n+)?💡.*\Z", re.DOTALL)
 _BULLET_RE = re.compile(r"^(\s*)\*\s+", re.MULTILINE)
 _LEAF_LABEL_RE = re.compile(r"^\s*(?:\((?:\d{1,2}[A-Z]?|[ivxl]+|[a-zA-Z]{1,2})\)|\d{1,3}[A-Z]?\.)\s*")
@@ -55,6 +59,8 @@ _MATCH_SHARE = 0.6
 _FALLBACK_SHARE = 0.3
 _NEW_TEXT_SHARE = 0.5
 _WHOLE_SHARE = 0.97
+_PART_CHARS = 60
+_RELEVANT_SHARE = 0.7
 
 
 class NotebookError(RuntimeError):
@@ -134,6 +140,11 @@ def _squeeze(text: str) -> str:
     return "".join(ch for ch in folded if ch.isalnum())
 
 
+def _words(text: str) -> list[str]:
+    """Split text into lowercase words and numbers; '1,00,000' stays one number."""
+    return _WORD_RE.findall(text.lower().replace(",", ""))
+
+
 def _grams(squeezed: str) -> frozenset[str]:
     if len(squeezed) <= _GRAM:
         return frozenset({squeezed}) if squeezed else frozenset()
@@ -171,14 +182,21 @@ def _load_para_index(chunks_path: str) -> tuple[dict[str, Any], ...]:
     return tuple(index)
 
 
+@lru_cache(maxsize=4)
+def _load_word_index(chunks_path: str) -> BM25Okapi:
+    """Build a word index over each paragraph's own text, in the same order as the para index."""
+    return BM25Okapi([_words(p["body_text"] or p["text"]) for p in _load_para_index(chunks_path)])
+
+
 def match_paragraphs(
     cited_text: str,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
 ) -> list[dict[str, Any]]:
     """Find the numbered paragraphs that a passage quoted by NotebookLM came from.
 
-    A paragraph is a candidate when most of its text is inside the passage, or when most of
-    the passage is inside the paragraph. The Directions repeat some wording (Annex I and II,
+    NotebookLM quotes blocks of the PDF that can start or end inside a paragraph. So a
+    paragraph is a candidate when most of its text is inside the passage, when most of the
+    passage is inside the paragraph, or when they share a piece of about a line. The Directions repeat some wording (Annex I and II,
     for example), so candidates are taken best first, and one is kept only if the passage holds
     all of it or it explains text that the kept ones do not. If there is no candidate, the single closest paragraph is
     used, but only when a real share of the passage is found in it.
@@ -196,7 +214,11 @@ def match_paragraphs(
             continue
         shared = para["body_grams"] & passage_grams
         body_share = len(shared) / len(para["body_grams"])
-        if body_share >= _MATCH_SHARE or len(shared) / len(passage_grams) >= _MATCH_SHARE:
+        if (
+            body_share >= _MATCH_SHARE
+            or len(shared) / len(passage_grams) >= _MATCH_SHARE
+            or len(shared) >= _PART_CHARS
+        ):
             candidates.append((order, shared, body_share, para))
             continue
         share = len(para["text_grams"] & passage_grams) / len(passage_grams)
@@ -233,21 +255,58 @@ def _marker_numbers(marker: str) -> list[int]:
     return numbers
 
 
-def format_notebook_answer(answer: str, paras_by_number: dict[int, list[dict[str, Any]]]) -> str:
-    """Swap [1]-style markers for [Para X, p. N] tags and drop Markdown and suggestions."""
+def _most_relevant(
+    claim: str,
+    paras: list[dict[str, Any]],
+    chunks_path: Path | str,
+) -> list[dict[str, Any]]:
+    """Keep the paragraphs whose words best fit the sentence that cites them."""
+    if len(paras) < 2:
+        return paras
+    order = {id(para): i for i, para in enumerate(_load_para_index(str(chunks_path)))}
+    index = _load_word_index(str(chunks_path))
+    words = list(dict.fromkeys(_words(claim)))
+    scores = index.get_batch_scores(words, [order[id(para)] for para in paras])
+    best = max(scores)
+    if best <= 0:
+        return paras
+    return [para for para, score in zip(paras, scores) if score >= _RELEVANT_SHARE * best]
 
-    def _replace(match: re.Match[str]) -> str:
-        tags: list[str] = []
-        for number in _marker_numbers(match.group(1)):
-            for para in paras_by_number.get(number, []):
-                tag = f"[Para {para['para_path']}, p. {para['pages']}]"
-                if tag not in tags:
-                    tags.append(tag)
-        return "".join(f" {tag}" for tag in tags[:MAX_INLINE_PARAS])
 
+def cite_paragraphs(
+    answer: str,
+    question: str,
+    paras_by_number: dict[int, list[dict[str, Any]]],
+    chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Swap [1]-style markers for [Para X, p. N] tags and return the paragraphs cited.
+
+    One NotebookLM quote often holds several paragraphs, so each marker keeps only those
+    that fit the sentence in front of it. Markdown and follow-up suggestions are dropped.
+    """
     text = _SUGGESTION_RE.sub("", answer.strip())
     text = _BULLET_RE.sub(r"\1- ", text).replace("**", "")
-    return _MARKER_RE.sub(_replace, text).strip()
+
+    cited: list[dict[str, Any]] = []
+    lines: list[str] = []
+    for line in text.split("\n"):
+        pieces: list[str] = []
+        end = 0
+        for run in _MARKER_RUN_RE.finditer(line):
+            sentence = line[end : run.start()]
+            candidates: list[dict[str, Any]] = []
+            for marker in _MARKER_RE.finditer(run.group(0)):
+                for number in _marker_numbers(marker.group(1)):
+                    for para in paras_by_number.get(number, []):
+                        if para not in candidates:
+                            candidates.append(para)
+            chosen = _most_relevant(f"{question} {sentence}", candidates, chunks_path)
+            cited.extend(para for para in chosen if para not in cited)
+            tags = dict.fromkeys(f" [Para {p['para_path']}, p. {p['pages']}]" for p in chosen)
+            pieces.extend([sentence, *list(tags)[:MAX_INLINE_PARAS]])
+            end = run.end()
+        lines.append("".join(pieces) + line[end:])
+    return "\n".join(lines).strip(), cited
 
 
 def _result(answer: str, coverage: str, reason: str, **extra: Any) -> dict[str, Any]:
@@ -285,9 +344,7 @@ def notebook_answer(
         return _result(user_message_for_error_reason(exc.reason), "error", exc.reason)
 
     paras_by_number: dict[int, list[dict[str, Any]]] = {}
-    chunks_used: list[dict[str, Any]] = []
     unverified: list[str] = []
-    seen: set[str] = set()
     for ref in reply.get("references") or []:
         number = int(ref.get("citation_number") or 0)
         paras = match_paragraphs(str(ref.get("cited_text") or ""), chunks_path)
@@ -295,16 +352,18 @@ def notebook_answer(
             unverified.append(f"NotebookLM citation {number}")
             continue
         known = paras_by_number.setdefault(number, [])
-        for para in paras:
-            if para not in known:
-                known.append(para)
-            if para["para_path"] not in seen:
-                seen.add(para["para_path"])
-                chunks_used.append(
-                    {key: para[key] for key in ("para_path", "pages", "text", "section", "body_text")}
-                )
+        known.extend(para for para in paras if para not in known)
 
-    answer_text = format_notebook_answer(str(reply["answer"]), paras_by_number)
+    answer_text, cited = cite_paragraphs(
+        str(reply["answer"]), question, paras_by_number, chunks_path
+    )
+    chunks_used: list[dict[str, Any]] = []
+    for para in cited:
+        if all(para["para_path"] != used["para_path"] for used in chunks_used):
+            chunks_used.append(
+                {key: para[key] for key in ("para_path", "pages", "text", "section", "body_text")}
+            )
+
     says_not_found = NOT_FOUND_SENTENCE.rstrip(".").lower() in answer_text.lower()
     if not chunks_used:
         reason = "llm_says_none" if says_not_found else "no_verified_citation"

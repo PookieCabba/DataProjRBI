@@ -15,7 +15,7 @@ from chat.notebook_answerer import (
     NOT_FOUND_SENTENCE,
     NotebookError,
     ask_notebook,
-    format_notebook_answer,
+    cite_paragraphs,
     match_paragraphs,
     notebook_answer,
 )
@@ -121,16 +121,30 @@ def test_unknown_or_tiny_quotes_match_nothing() -> None:
     assert match_paragraphs("bank") == []
 
 
-def test_format_swaps_markers_and_drops_markdown_and_suggestions() -> None:
-    paras = {
-        1: [{"para_path": "28(3)", "pages": "36"}],
-        2: [{"para_path": "28(1)", "pages": "36"}],
-    }
-    raw = "* **Balance:** ₹50,000 [1].\n* Credits: ₹1 lakh [1, 2] [9].\n\n---\n💡 I can also help."
-    assert format_notebook_answer(raw, paras) == (
-        "- Balance: ₹50,000 [Para 28(3), p. 36].\n"
-        "- Credits: ₹1 lakh [Para 28(3), p. 36] [Para 28(1), p. 36]."
+def test_a_paragraph_cut_off_by_the_quote_is_still_found() -> None:
+    # Para 42(3)(v) starts here, but the quote ends in the middle of it.
+    text = next(
+        p["body_text"]
+        for p in notebook_answerer._load_para_index("data/circular/chunks.jsonl")
+        if p["para_path"] == "42(3)(v)"
     )
+    quote = SMALL_ACCOUNT_QUOTE + text[: len(text) // 3]
+    assert [p["para_path"] for p in match_paragraphs(quote)] == [
+        "28(1)", "28(2)", "28(3)", "42(3)(v)",
+    ]
+
+
+def test_each_sentence_cites_only_the_paragraphs_that_fit_it() -> None:
+    raw = (
+        "* **Balance:** the balance cannot exceed ₹50,000 [1].\n"
+        "* Credits in a financial year cannot exceed One Lakh [1][1] [9].\n\n---\n💡 I can also help."
+    )
+    text, cited = cite_paragraphs(raw, "", {1: match_paragraphs(SMALL_ACCOUNT_QUOTE)})
+    assert text == (
+        "- Balance: the balance cannot exceed ₹50,000 [Para 28(3), p. 36].\n"
+        "- Credits in a financial year cannot exceed One Lakh [Para 28(1), p. 36]."
+    )
+    assert [p["para_path"] for p in cited] == ["28(3)", "28(1)"]
 
 
 def test_notebook_answer_returns_verified_citations(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -144,9 +158,9 @@ def test_notebook_answer_returns_verified_citations(monkeypatch: pytest.MonkeyPa
     res = get_rules_answer("What is the balance cap?", config=_config())
     assert prompts[0].endswith("Question: What is the balance cap?")
     assert res["coverage"] == "full"
-    assert [c["para_path"] for c in res["citations"]] == ["28(1)", "28(2)", "28(3)"]
+    assert [c["para_path"] for c in res["citations"]] == ["28(3)"]
     assert res["unverified_citations"] == []
-    assert res["chunks_used"][2]["text"].startswith("28. Notwithstanding")
+    assert res["chunks_used"][0]["text"].startswith("28. Notwithstanding")
 
 
 @pytest.mark.parametrize(
@@ -215,7 +229,7 @@ def test_compare_run_caches_replies_and_stops_at_the_daily_limit(
         calls.append(prompt)
         if len(calls) == 3:
             raise NotebookError("rate_limited", "RATE_LIMITED: daily limit")
-        return _reply("Credits are capped [1].", SMALL_ACCOUNT_QUOTE)
+        return _reply("Credits in a financial year are capped at One Lakh [1].", SMALL_ACCOUNT_QUOTE)
 
     monkeypatch.setattr(notebook_answerer, "ask_notebook", limited)
     first = _compare(tmp_path, count=4)
