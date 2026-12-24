@@ -121,6 +121,7 @@ class HybridResult:
     error: str | None = None
     cache: dict[str, str] | None = None
     related_sections: list[dict[str, str]] = field(default_factory=list)
+    steps: list[dict[str, str]] = field(default_factory=list)
 
 
 def strip_schema_samples(schema_text: str) -> str:
@@ -449,6 +450,10 @@ def run_hybrid(
 ) -> HybridResult:
     """Execute the 4-step hybrid pipeline for ``route == 'both'``."""
     cfg = config or load_config()
+    if cfg.rules_mode == "notebook_agent":
+        from chat.agent import run_agent  # Imported here because the agent uses this module.
+
+        return run_agent(standalone_question, needs_data=True, config=cfg, chunks_path=chunks_path)
 
     schema_no_samples = strip_schema_samples(get_schema_text(cfg.db_path))
 

@@ -1,4 +1,4 @@
-"""NotebookLM-backed rules answerer (RULES_MODE=notebook), called through the notebooklm command-line tool."""
+"""NotebookLM-backed rules answerer, called through its command-line tool or its MCP server."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 NOTEBOOK_TIMEOUT_SECONDS = 150
 MAX_INLINE_PARAS = 3
+MCP_BRIDGE_PATH = Path(__file__).resolve().with_name("notebook_mcp_bridge.py")
 NOT_FOUND_SENTENCE = "The Directions do not specify this."
 
 NOTEBOOK_PROMPT_TEMPLATE = (
@@ -49,7 +50,11 @@ _PASSED_ENV_VARS: tuple[str, ...] = (
 _MARKER_RE = re.compile(r"\s*\[(\d+(?:\s*[-–,]\s*\d+)*)\]")
 _MARKER_RUN_RE = re.compile(rf"(?:{_MARKER_RE.pattern})+")
 _WORD_RE = re.compile(r"[a-z0-9]+")
-_SUGGESTION_RE = re.compile(r"\n+(?:-{3,}\s*\n+)?💡.*\Z", re.DOTALL)
+# A closing offer such as "💡 I can also outline..." or "📋 Would you like...".
+_SUGGESTION_RE = re.compile(
+    r"\n+(?:-{3,}\s*\n+)?(?:💡|[^\w\s*\[(-]{0,3}\s*(?:I can also|I could also|Would you like)\b).*\Z",
+    re.DOTALL,
+)
 _BULLET_RE = re.compile(r"^(\s*)\*\s+", re.MULTILINE)
 _LEAF_LABEL_RE = re.compile(r"^\s*(?:\((?:\d{1,2}[A-Z]?|[ivxl]+|[a-zA-Z]{1,2})\)|\d{1,3}[A-Z]?\.)\s*")
 
@@ -103,11 +108,29 @@ def ask_notebook(prompt: str, config: Config) -> str:
         "--prompt-file",
         "-",
     ]
+    return _run_notebook_command(command, prompt)
+
+
+def ask_notebook_mcp(prompt: str, config: Config) -> str:
+    """Ask NotebookLM one question through its MCP server and return its raw JSON reply.
+
+    The bridge script runs in the NotebookLM environment, so the project needs no new packages.
+    """
+    notebook_id = config.notebook_id.strip()
+    if not notebook_id:
+        raise NotebookError("config_error", "NOTEBOOK_ID is not set in .env.")
+    python = Path(config.notebooklm_bin).expanduser().parent / "python"
+    request = json.dumps({"notebook": notebook_id, "question": prompt})
+    return _run_notebook_command([str(python), "-I", str(MCP_BRIDGE_PATH)], request)
+
+
+def _run_notebook_command(command: list[str], stdin_text: str) -> str:
+    """Run one NotebookLM command and return its JSON reply, or raise ``NotebookError``."""
     env = {name: os.environ[name] for name in _PASSED_ENV_VARS if name in os.environ}
     try:
         done = subprocess.run(
             command,
-            input=prompt,
+            input=stdin_text,
             capture_output=True,
             encoding="utf-8",
             env=env,
@@ -115,7 +138,7 @@ def ask_notebook(prompt: str, config: Config) -> str:
             check=False,
         )
     except FileNotFoundError as exc:
-        raise NotebookError("config_error", f"notebooklm tool not found: {command[0]}") from exc
+        raise NotebookError("config_error", f"NotebookLM tool not found: {command[0]}") from exc
     except subprocess.TimeoutExpired as exc:
         raise NotebookError("timeout", "NotebookLM did not answer in time.") from exc
 
@@ -332,13 +355,15 @@ def notebook_answer(
     anchor_paras: list[str] | None = None,
     config: Config | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
+    via_mcp: bool = False,
 ) -> dict[str, Any]:
     """Answer a rules question with NotebookLM and tie its quotes to paragraph numbers."""
     _ = (sub_questions, anchor_paras)  # NotebookLM does its own search.
     cfg = config or load_config()
     prompt = NOTEBOOK_PROMPT_TEMPLATE.replace("{question}", question.strip())
     try:
-        reply = json.loads(ask_notebook(prompt, cfg))
+        ask = ask_notebook_mcp if via_mcp else ask_notebook
+        reply = json.loads(ask(prompt, cfg))
     except NotebookError as exc:
         logger.warning("NotebookLM call failed (%s): %s", exc.reason, exc)
         return _result(user_message_for_error_reason(exc.reason), "error", exc.reason)

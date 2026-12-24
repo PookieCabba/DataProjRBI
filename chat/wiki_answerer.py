@@ -804,7 +804,7 @@ def get_rules_answer(
     wiki_fn: Callable[..., dict[str, Any]] | None = None,
     notebook_fn: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Dispatch rules answering by ``config.rules_mode`` (rag | wiki | wiki_rag | notebook)."""
+    """Dispatch rules answering by ``config.rules_mode``."""
     cfg = config or load_config()
     mode = getattr(cfg, "rules_mode", "rag")
     active_rag = rag_fn or rag_answer
@@ -825,6 +825,11 @@ def get_rules_answer(
             anchor_paras=anchor_paras,
             config=cfg,
         )
+
+    if mode == "notebook_agent":
+        from chat.agent import agent_rules_answer  # Imported here because the agent uses this module.
+
+        return agent_rules_answer(question, config=cfg)
 
     if mode == "wiki":
         return active_wiki(

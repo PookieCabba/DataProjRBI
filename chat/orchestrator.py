@@ -83,6 +83,7 @@ class ChatResponse:
     assumptions: list[str] = field(default_factory=list)
     missing_data: list[str] = field(default_factory=list)
     can_save_to_wiki: bool = False
+    steps: list[dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready dict representation."""
@@ -790,12 +791,13 @@ def handle(
                 citations=citations,
                 error=None,
                 related_sections=related_sections,
+                steps=list(rag_res.get("steps") or []),
             )
             if (
                 cov == "full"
                 and citations
                 and not rag_res.get("unverified_citations")
-                and cfg.rules_mode != "notebook"  # Keep NotebookLM's answers out of the wiki.
+                and cfg.rules_mode not in ("notebook", "notebook_agent")  # Keep NotebookLM's answers out of the wiki.
             ):
                 sessions.add_savable_answer(
                     cleaned_sid,
@@ -889,6 +891,7 @@ def handle(
                 data_question=hybrid_res.data_question,
                 assumptions=hybrid_res.assumptions,
                 missing_data=hybrid_res.missing_data,
+                steps=hybrid_res.steps,
             )
     elif route == "ack":
         last_topic = str(ctx.topic_state.get("subject") or "").strip() or "your previous question"

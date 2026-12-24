@@ -43,9 +43,11 @@ Caching layer for SQL generation, query results, explanations, and charts.
 Multi-turn chat router, session state, context builder, and orchestrator.
 
 - `chat/__init__.py` - Phase 2B-D chat routing and orchestration package.
+- `chat/agent.py` - Middle agent (RULES_MODE=notebook_agent): an AI model that plans, and code that checks.
 - `chat/context.py` - Compact per-turn conversation context with hard token budget.
 - `chat/hybrid.py` - Hybrid ('both' route) pipeline combining RBI KYC rule extraction with NL2SQL execution.
-- `chat/notebook_answerer.py` - NotebookLM-backed rules answerer (RULES_MODE=notebook), called through the notebooklm command-line tool.
+- `chat/notebook_answerer.py` - NotebookLM-backed rules answerer, called through its command-line tool or its MCP server.
+- `chat/notebook_mcp_bridge.py` - Ask NotebookLM one question through its MCP server and print the reply as JSON.
 - `chat/orchestrator.py` - Chat orchestrator dispatching routed questions to RAG, NL2SQL, or fixed replies.
 - `chat/router.py` - Intent router for dispatching user messages to rules, data, both, smalltalk, or out_of_scope.
 - `chat/sessions.py` - Thread-safe in-memory session store for chat history, compact context, and data state.
@@ -104,7 +106,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/run_hybrid_eval.py` - Evaluate the hybrid ('both' route) pipeline against eval/hybrid_questions.json.
 - `eval/run_retrieval_eval.py` - Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls).
 - `eval/run_router_eval.py` - Evaluate chat.router accuracy per route on eval/router_questions.json.
-- `eval/run_rules_compare.py` - Compare RULES_MODE=rag, wiki, wiki_rag and notebook on eval/rag_questions.json.
+- `eval/run_rules_compare.py` - Compare RULES_MODE=rag, wiki, wiki_rag, notebook and notebook_agent on eval/rag_questions.json.
 - `eval/stress/*.csv` - Generated stress-test CSV reports (18 files)
 - `eval/stress/run_stress.py` - Stress test runner replaying scripted conversations through chat.orchestrator.handle.
 - `eval/verify_db.py` - Verification script for the database layer (Step 2).
@@ -238,6 +240,7 @@ Standalone developer utility and index-generation scripts.
 Pytest unit and integration test suite.
 
 - `tests/test_ack_and_related.py` - Mocked unit tests for ack route, related_sections on coverage=none, and concept questions.
+- `tests/test_agent.py` - Tests for RULES_MODE=notebook_agent: the action loop, its limits, and the MCP call.
 - `tests/test_anchor_retrieval.py` - Unit tests with fake chunks for anchor-scoped rules follow-up retrieval.
 - `tests/test_api.py` - Pytest suite for FastAPI HTTP endpoints in api.main using TestClient.
 - `tests/test_bank_eval_compare.py` - Unit tests for execution-accuracy comparison logic in eval/run_bank_eval.py.

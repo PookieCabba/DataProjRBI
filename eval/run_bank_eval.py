@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
+import functools
 import hashlib
 import json
 import math
@@ -29,7 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import chat.agent as agent_mod
 import chat.hybrid as hybrid_mod
+import chat.notebook_answerer as notebook_answerer_mod
 import chat.orchestrator as orchestrator_mod
 import chat.router as router_mod
 from config import Config, load_config
@@ -80,6 +83,7 @@ _LLM_PATCH_MODULES = (
     charts_mod,
     orchestrator_mod,
     hybrid_mod,
+    agent_mod,
     router_mod,
     rag_answerer_mod,
 )
@@ -200,7 +204,7 @@ class LLMTracker:
 def patch_llm_generate(tracker: LLMTracker) -> Iterator[None]:
     """Intercept llm.client.generate across all modules for caching & budget tracking."""
     orig_generate = llm_client_mod.generate
-    saved: list[tuple[Any, Any]] = []
+    saved: list[tuple[Any, str, Any]] = []
 
     def wrapped_generate(
         system_prompt: str,
@@ -247,14 +251,30 @@ def patch_llm_generate(tracker: LLMTracker) -> Iterator[None]:
 
     for mod in _LLM_PATCH_MODULES:
         if hasattr(mod, "generate"):
-            saved.append((mod, getattr(mod, "generate")))
+            saved.append((mod, "generate", getattr(mod, "generate")))
             setattr(mod, "generate", wrapped_generate)
+
+    # Saved NotebookLM replies are reused too, because it allows only about 50 questions a day.
+    def ask_with_cache(orig_ask: Any, prompt: str, config: Config) -> str:
+        if tracker.cache is None:
+            return orig_ask(prompt, config)
+        key = DiskLLMCache.make_key("notebooklm", config.notebook_id, "", prompt)
+        reply = tracker.cache.get(key)
+        if reply is None:
+            reply = orig_ask(prompt, config)
+            tracker.cache.set(key, "notebooklm", config.notebook_id, reply)
+        return reply
+
+    for name in ("ask_notebook", "ask_notebook_mcp"):
+        orig_ask = getattr(notebook_answerer_mod, name)
+        saved.append((notebook_answerer_mod, name, orig_ask))
+        setattr(notebook_answerer_mod, name, functools.partial(ask_with_cache, orig_ask))
 
     try:
         yield
     finally:
-        for mod, orig_fn in saved:
-            setattr(mod, "generate", orig_fn)
+        for mod, name, orig_fn in saved:
+            setattr(mod, name, orig_fn)
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:

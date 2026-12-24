@@ -1,4 +1,4 @@
-"""Compare RULES_MODE=rag, wiki, wiki_rag and notebook on eval/rag_questions.json.
+"""Compare RULES_MODE=rag, wiki, wiki_rag, notebook and notebook_agent on eval/rag_questions.json.
 
 Usage:
     venv/bin/python eval/run_rules_compare.py --modes rag,wiki --limit 5 --budget 10
@@ -12,19 +12,21 @@ from contextlib import contextmanager
 import csv
 from dataclasses import replace
 from datetime import datetime, timezone
+import functools
 import json
 from pathlib import Path
 import re
 import statistics
 import sys
 import time
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from chat.context import estimate_tokens
+import chat.agent as agent_mod
 import chat.notebook_answerer as notebook_answerer_mod
 import chat.wiki_answerer as wiki_answerer_mod
 from chat.wiki_answerer import get_rules_answer
@@ -37,7 +39,7 @@ DEFAULT_QUESTIONS_PATH = ROOT / "eval" / "rag_questions.json"
 DEFAULT_REPORT_PATH = ROOT / "eval" / "rules_compare_report.md"
 DEFAULT_CSV_PATH = ROOT / "eval" / "rules_compare.csv"
 DEFAULT_CHUNKS_PATH = ROOT / "data" / "circular" / "chunks.jsonl"
-VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag", "notebook")
+VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag", "notebook", "notebook_agent")
 STOP_REASONS: frozenset[str] = frozenset({"rate_limited", "config_error"})
 
 _PARA_PREFIX_RE = re.compile(r"^(?:paragraphs?|paras?)\.?\s+", re.IGNORECASE)
@@ -198,7 +200,7 @@ class RulesEvalTracker:
 def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
     """Intercept llm.client.generate in every module that uses it, and NotebookLM calls."""
     orig_generate = llm_client_mod.generate
-    modules = (llm_client_mod, rag_answerer_mod, wiki_answerer_mod)
+    modules = (llm_client_mod, rag_answerer_mod, wiki_answerer_mod, agent_mod)
     saved = [(mod, getattr(mod, "generate")) for mod in modules]
 
     def wrapped_generate(
@@ -261,9 +263,12 @@ def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
             tracker.cache.set(cache_key, cfg.llm_provider, cfg.llm_model, reply)
         return reply
 
-    orig_ask_notebook = notebook_answerer_mod.ask_notebook
+    # The command line and the MCP server reach the same notebook, so they share saved replies.
+    notebook_fns = {
+        name: getattr(notebook_answerer_mod, name) for name in ("ask_notebook", "ask_notebook_mcp")
+    }
 
-    def wrapped_ask_notebook(prompt: str, config: Config) -> str:
+    def ask_with_cache(orig_ask: Callable[[str, Config], str], prompt: str, config: Config) -> str:
         cache_key = DiskLLMCache.make_key("notebooklm", config.notebook_id, "", prompt)
         if tracker.cache is not None:
             cached_reply = tracker.cache.get(cache_key)
@@ -288,7 +293,7 @@ def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
         tracker.live_calls += 1
         tracker.item_live_calls += 1
         try:
-            reply = orig_ask_notebook(prompt, config)
+            reply = orig_ask(prompt, config)
         except notebook_answerer_mod.NotebookError as exc:
             if exc.reason in STOP_REASONS:  # Every later question would fail the same way.
                 tracker.budget_exhausted = True
@@ -300,11 +305,13 @@ def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
 
     for mod in modules:
         setattr(mod, "generate", wrapped_generate)
-    notebook_answerer_mod.ask_notebook = wrapped_ask_notebook
+    for name, orig_fn in notebook_fns.items():
+        setattr(notebook_answerer_mod, name, functools.partial(ask_with_cache, orig_fn))
     try:
         yield
     finally:
-        notebook_answerer_mod.ask_notebook = orig_ask_notebook
+        for name, orig_fn in notebook_fns.items():
+            setattr(notebook_answerer_mod, name, orig_fn)
         for mod, orig_fn in saved:
             setattr(mod, "generate", orig_fn)
 
@@ -332,7 +339,7 @@ def parse_modes(raw_modes: str) -> list[str]:
     """Parse comma-separated --modes flag and validate allowed mode names."""
     modes = [m.strip().lower() for m in raw_modes.split(",") if m.strip()]
     if not modes:
-        raise ValueError("--modes must specify at least one mode (rag, wiki, wiki_rag, notebook).")
+        raise ValueError(f"--modes must specify at least one of: {', '.join(VALID_MODES)}.")
     invalid = [m for m in modes if m not in VALID_MODES]
     if invalid:
         raise ValueError(
@@ -739,12 +746,12 @@ def run_comparison(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for comparing rules modes on eval/rag_questions.json."""
     parser = argparse.ArgumentParser(
-        description="Compare RULES_MODE=rag, wiki, wiki_rag and notebook on eval/rag_questions.json."
+        description="Compare the rules modes on eval/rag_questions.json."
     )
     parser.add_argument(
         "--modes",
         default="rag,wiki",
-        help="Comma-separated modes to compare (rag, wiki, wiki_rag, notebook). Default: rag,wiki",
+        help=f"Comma-separated modes to compare ({', '.join(VALID_MODES)}). Default: rag,wiki",
     )
     parser.add_argument("--limit", type=int, default=None, help="Max number of questions to run.")
     parser.add_argument(
