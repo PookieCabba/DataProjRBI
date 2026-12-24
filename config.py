@@ -43,6 +43,8 @@ class Config:
     rules_mode: str = "rag"
     wiki_top_k: int = 3
     wiki_use_answers: bool = False
+    notebooklm_bin: str = "~/nblm-test/bin/notebooklm"
+    notebook_id: str = ""
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -104,10 +106,14 @@ def load_config(env_path: str | Path | None = None) -> Config:
     cache_enabled_raw = os.getenv("CACHE_ENABLED", "true").strip().lower()
     glossary_enabled_raw = os.getenv("GLOSSARY_ENABLED", "true").strip().lower()
     rules_mode = os.getenv("RULES_MODE", "wiki_rag").strip().lower() or "wiki_rag"
-    if rules_mode not in ("rag", "wiki", "wiki_rag"):
+    if rules_mode not in ("rag", "wiki", "wiki_rag", "notebook"):
         raise ValueError(
-            f"Environment variable RULES_MODE must be 'rag', 'wiki', or 'wiki_rag', got {rules_mode!r}."
+            "Environment variable RULES_MODE must be 'rag', 'wiki', 'wiki_rag', or 'notebook', "
+            f"got {rules_mode!r}."
         )
+    notebook_id = os.getenv("NOTEBOOK_ID", "").strip()
+    if rules_mode == "notebook" and not notebook_id:
+        raise ValueError("RULES_MODE=notebook needs NOTEBOOK_ID in .env.")
     wiki_top_k_raw = os.getenv("WIKI_TOP_K", "3").strip() or "3"
     wiki_use_answers_raw = os.getenv("WIKI_USE_ANSWERS", "true").strip().lower()
     cache_max_entries_raw = os.getenv("CACHE_MAX_ENTRIES", "100").strip() or "100"
@@ -176,5 +182,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
         rules_mode=rules_mode,
         wiki_top_k=_parse_positive_int("WIKI_TOP_K", wiki_top_k_raw),
         wiki_use_answers=wiki_use_answers_raw in ("1", "true", "yes", "on"),
+        notebooklm_bin=os.getenv("NOTEBOOKLM_BIN", "").strip() or "~/nblm-test/bin/notebooklm",
+        notebook_id=notebook_id,
     )
 

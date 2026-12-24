@@ -1,4 +1,4 @@
-"""Compare RULES_MODE=rag vs wiki (and wiki_rag) on eval/rag_questions.json.
+"""Compare RULES_MODE=rag, wiki, wiki_rag and notebook on eval/rag_questions.json.
 
 Usage:
     venv/bin/python eval/run_rules_compare.py --modes rag,wiki --limit 5 --budget 10
@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from chat.context import estimate_tokens
+import chat.notebook_answerer as notebook_answerer_mod
 import chat.wiki_answerer as wiki_answerer_mod
 from chat.wiki_answerer import get_rules_answer
 from config import Config, load_config
@@ -36,7 +37,8 @@ DEFAULT_QUESTIONS_PATH = ROOT / "eval" / "rag_questions.json"
 DEFAULT_REPORT_PATH = ROOT / "eval" / "rules_compare_report.md"
 DEFAULT_CSV_PATH = ROOT / "eval" / "rules_compare.csv"
 DEFAULT_CHUNKS_PATH = ROOT / "data" / "circular" / "chunks.jsonl"
-VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag")
+VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag", "notebook")
+STOP_REASONS: frozenset[str] = frozenset({"rate_limited", "config_error"})
 
 _PARA_PREFIX_RE = re.compile(r"^(?:paragraphs?|paras?)\.?\s+", re.IGNORECASE)
 _NOT_COVERED_PHRASES: tuple[str, ...] = (
@@ -176,6 +178,7 @@ class RulesEvalTracker:
         self.skipped_uncached = 0
         self.budget_exhausted = False
         self.rescore_missed = False
+        self.stop_reason = ""
 
         # Per-question counters reset before each item.
         self.item_live_calls = 0
@@ -193,7 +196,7 @@ class RulesEvalTracker:
 
 @contextmanager
 def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
-    """Intercept llm.client.generate across llm, rag.answerer, and chat.wiki_answerer."""
+    """Intercept llm.client.generate in every module that uses it, and NotebookLM calls."""
     orig_generate = llm_client_mod.generate
     modules = (llm_client_mod, rag_answerer_mod, wiki_answerer_mod)
     saved = [(mod, getattr(mod, "generate")) for mod in modules]
@@ -258,11 +261,50 @@ def patch_rules_llm(tracker: RulesEvalTracker) -> Iterator[None]:
             tracker.cache.set(cache_key, cfg.llm_provider, cfg.llm_model, reply)
         return reply
 
+    orig_ask_notebook = notebook_answerer_mod.ask_notebook
+
+    def wrapped_ask_notebook(prompt: str, config: Config) -> str:
+        cache_key = DiskLLMCache.make_key("notebooklm", config.notebook_id, "", prompt)
+        if tracker.cache is not None:
+            cached_reply = tracker.cache.get(cache_key)
+            if cached_reply is not None:
+                tracker.cache_hits += 1
+                tracker.item_cache_hits += 1
+                return cached_reply
+
+        if tracker.cache_only:
+            tracker.rescore_missed = True
+            raise CacheMissInRescoreError("Question not found in cache during --rescore.")
+
+        if tracker.budget is not None and tracker.live_calls >= tracker.budget:
+            tracker.budget_exhausted = True
+            raise BudgetExhaustedError(
+                f"Stopped before exceeding --budget {tracker.budget} live LLM calls."
+            )
+
+        if tracker.delay_seconds > 0 and tracker.live_calls > 0:
+            time.sleep(tracker.delay_seconds)
+
+        tracker.live_calls += 1
+        tracker.item_live_calls += 1
+        try:
+            reply = orig_ask_notebook(prompt, config)
+        except notebook_answerer_mod.NotebookError as exc:
+            if exc.reason in STOP_REASONS:  # Every later question would fail the same way.
+                tracker.budget_exhausted = True
+                tracker.stop_reason = f"NotebookLM stopped answering ({exc})"
+            raise
+        if tracker.cache is not None:
+            tracker.cache.set(cache_key, "notebooklm", config.notebook_id, reply)
+        return reply
+
     for mod in modules:
         setattr(mod, "generate", wrapped_generate)
+    notebook_answerer_mod.ask_notebook = wrapped_ask_notebook
     try:
         yield
     finally:
+        notebook_answerer_mod.ask_notebook = orig_ask_notebook
         for mod, orig_fn in saved:
             setattr(mod, "generate", orig_fn)
 
@@ -290,7 +332,7 @@ def parse_modes(raw_modes: str) -> list[str]:
     """Parse comma-separated --modes flag and validate allowed mode names."""
     modes = [m.strip().lower() for m in raw_modes.split(",") if m.strip()]
     if not modes:
-        raise ValueError("--modes must specify at least one mode (rag, wiki, wiki_rag).")
+        raise ValueError("--modes must specify at least one mode (rag, wiki, wiki_rag, notebook).")
     invalid = [m for m in modes if m not in VALID_MODES]
     if invalid:
         raise ValueError(
@@ -364,10 +406,12 @@ def render_summary_table(summaries: list[dict[str, Any]]) -> str:
             if s["unanswerable_total"] > 0
             else "N/A"
         )
+        # NotebookLM does not report its token use.
+        tokens_str = "n/a" if s["mode"] == "notebook" else f"{s['avg_prompt_tokens']:.1f}"
         lines.append(
             f"| `{s['mode']}` | {s['evaluated']} | {_fmt_pct(s['avg_recall'])} | "
             f"{_fmt_pct(s['avg_precision'])} | {unans_str} | "
-            f"{s['avg_prompt_tokens']:.1f} | {s['p50_latency_ms']:.1f} | "
+            f"{tokens_str} | {s['p50_latency_ms']:.1f} | "
             f"{s['total_llm_calls']} ({s['live_calls']} / {s['cache_hits']}) | "
             f"{s['invalid_citations_dropped']} | {s['empty_replies']} |"
         )
@@ -398,9 +442,10 @@ def render_report(
             f"- **Mode:** `--rescore` (cache-only; skipped {tracker.skipped_uncached} uncached item(s))"
         )
     if partial:
-        lines.append(
-            f"- **Status:** PARTIAL REPORT — stopped cleanly before exceeding `--budget {tracker.budget}` live LLM calls."
+        why = tracker.stop_reason or (
+            f"stopped cleanly before exceeding `--budget {tracker.budget}` live LLM calls"
         )
+        lines.append(f"- **Status:** PARTIAL REPORT — {why}.")
     lines.extend(["", "## Summary by Mode", "", render_summary_table(summaries), ""])
 
     # Per-question side-by-side table
@@ -674,10 +719,10 @@ def run_comparison(
     summaries = summarize_by_mode(rows, modes)
     print("\n" + render_summary_table(summaries))
     if partial:
-        print(
-            f"\nStopped cleanly before exceeding --budget {budget} live LLM calls "
-            f"(wrote partial report to {report_path})."
+        why = tracker.stop_reason or (
+            f"Stopped cleanly before exceeding --budget {budget} live LLM calls"
         )
+        print(f"\n{why} (wrote partial report to {report_path}).")
 
     return {
         "rows": rows,
@@ -694,12 +739,12 @@ def run_comparison(
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for comparing rules modes on eval/rag_questions.json."""
     parser = argparse.ArgumentParser(
-        description="Compare RULES_MODE=rag vs wiki (and wiki_rag) on eval/rag_questions.json."
+        description="Compare RULES_MODE=rag, wiki, wiki_rag and notebook on eval/rag_questions.json."
     )
     parser.add_argument(
         "--modes",
         default="rag,wiki",
-        help="Comma-separated modes to compare (rag, wiki, wiki_rag). Default: rag,wiki",
+        help="Comma-separated modes to compare (rag, wiki, wiki_rag, notebook). Default: rag,wiki",
     )
     parser.add_argument("--limit", type=int, default=None, help="Max number of questions to run.")
     parser.add_argument(

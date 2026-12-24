@@ -791,7 +791,12 @@ def handle(
                 error=None,
                 related_sections=related_sections,
             )
-            if cov == "full" and citations and not rag_res.get("unverified_citations"):
+            if (
+                cov == "full"
+                and citations
+                and not rag_res.get("unverified_citations")
+                and cfg.rules_mode != "notebook"  # Keep NotebookLM's answers out of the wiki.
+            ):
                 sessions.add_savable_answer(
                     cleaned_sid,
                     standalone,

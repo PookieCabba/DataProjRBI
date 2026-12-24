@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from chat.context import estimate_tokens
+from chat.notebook_answerer import notebook_answer
 from config import Config, load_config
 from llm.client import generate
 from rag.answerer import (
@@ -801,8 +802,9 @@ def get_rules_answer(
     config: Config | None = None,
     rag_fn: Callable[..., dict[str, Any]] | None = None,
     wiki_fn: Callable[..., dict[str, Any]] | None = None,
+    notebook_fn: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Dispatch rules answering according to ``config.rules_mode`` (rag | wiki | wiki_rag)."""
+    """Dispatch rules answering by ``config.rules_mode`` (rag | wiki | wiki_rag | notebook)."""
     cfg = config or load_config()
     mode = getattr(cfg, "rules_mode", "rag")
     active_rag = rag_fn or rag_answer
@@ -810,6 +812,14 @@ def get_rules_answer(
 
     if mode == "rag":
         return active_rag(
+            question,
+            sub_questions=sub_questions,
+            anchor_paras=anchor_paras,
+            config=cfg,
+        )
+
+    if mode == "notebook":
+        return (notebook_fn or notebook_answer)(
             question,
             sub_questions=sub_questions,
             anchor_paras=anchor_paras,

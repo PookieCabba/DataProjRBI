@@ -469,7 +469,7 @@ def run_hybrid(
             config=cfg,
             chunks_path=chunks_path,
         )
-    elif rules_mode == "wiki_rag":
+    elif rules_mode in ("wiki_rag", "notebook"):  # The notebook answers rules-only questions (V1).
         retrieval = retrieve_wiki_context(
             question=standalone_question,
             sub_questions=sub_questions,
