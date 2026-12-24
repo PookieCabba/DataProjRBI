@@ -1,65 +1,65 @@
 # Rules Mode Comparison Report
 
-- **Generated:** 2026-12-24 09:52 UTC
-- **Modes:** `rag`, `wiki`, `notebook`
+- **Generated:** 2026-12-24 10:44 UTC
+- **Modes:** `rag`, `wiki`, `notebook`, `notebook_agent`
 - **Questions planned:** 42
-- **Live LLM calls:** 0 | **Cache hits:** 126
-- **Mode:** `--rescore` (cache-only; skipped 0 uncached item(s))
+- **Live LLM calls:** 86 | **Cache hits:** 166
 
 ## Summary by Mode
 
 | Mode | Questions | Avg Recall | Avg Precision | Unanswerable Pass | Avg Prompt Tokens | P50 Latency (ms) | LLM Calls (live / cache) | Invalid Cites Dropped | Empty Replies |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rag` | 42 | 74.8% | 81.6% | 2/2 (100.0%) | 2233.3 | 37.3 | 42 (0 / 42) | 7 | 0 |
-| `wiki` | 42 | 89.0% | 90.7% | 2/2 (100.0%) | 2443.9 | 95.7 | 42 (0 / 42) | 0 | 0 |
-| `notebook` | 42 | 90.0% | 66.4% | 2/2 (100.0%) | n/a | 17.8 | 42 (0 / 42) | 0 | 0 |
+| `rag` | 42 | 74.8% | 81.6% | 2/2 (100.0%) | 2233.3 | 54.1 | 42 (0 / 42) | 7 | 0 |
+| `wiki` | 42 | 89.0% | 90.7% | 2/2 (100.0%) | 2443.9 | 97.8 | 42 (0 / 42) | 0 | 0 |
+| `notebook` | 42 | 90.0% | 66.4% | 2/2 (100.0%) | n/a | 18.7 | 42 (0 / 42) | 0 | 0 |
+| `notebook_agent` | 42 | 88.1% | 70.1% | 2/2 (100.0%) | 2364.5 | 31057.6 | 126 (86 / 40) | 0 | 0 |
 
 ## Per-Question Comparison
 
-| ID | Question | Ans | Expected Paras | Normalised Expected | rag Recall | rag Prec | rag Cov | rag Tok | wiki Recall | wiki Prec | wiki Cov | wiki Tok | notebook Recall | notebook Prec | notebook Cov | notebook Tok |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | What are the periodic KYC updation intervals for high, medium, and ... | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2173 | 1.00 | 1.00 | full | 2285 | 1.00 | 0.50 | full | 0 |
-| 2 | What is the minimum transaction threshold that triggers Customer Du... | Y | 5(2)(v), 21(2), 21(5) | 5(2)(v), 21 | 0.50 | 0.50 | full | 2327 | 1.00 | 1.00 | full | 2476 | 1.00 | 0.67 | full | 0 |
-| 3 | How long must a bank preserve customer identification and transacti... | Y | 50(1), 50(2) | 50(1), 50(2) | 0.50 | 1.00 | full | 2216 | 1.00 | 1.00 | full | 2456 | 1.00 | 0.67 | full | 0 |
-| 4 | Are accounts opened via non-face-to-face Aadhaar OTP e-KYC allowed ... | Y | 25(6), 25(7) | 25(6), 25(7) | 0.50 | 1.00 | full | 2157 | 1.00 | 1.00 | full | 2572 | 1.00 | 0.33 | full | 0 |
-| 5 | Within how many days must a bank upload a new customer's KYC record... | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2094 | 1.00 | 1.00 | full | 2530 | 1.00 | 1.00 | full | 0 |
-| 6 | What ownership thresholds define a Beneficial Owner for a company v... | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2325 | 1.00 | 1.00 | full | 2493 | 1.00 | 1.00 | full | 0 |
-| 7 | What happens when an account was opened for a minor and the custome... | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 2354 | 1.00 | 1.00 | full | 2442 | 1.00 | 1.00 | full | 0 |
-| 8 | How many advance intimations and post-due-date reminders must a ban... | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2378 | 1.00 | 1.00 | full | 2405 | 1.00 | 1.00 | full | 0 |
-| 9 | What are the balance and credit caps on a Small Account? | Y | 28(1), 28(2), 28(3), 28 | 28(1), 28(2), 28(3), 28 | 0.00 | 0.00 | none | 2307 | 0.75 | 1.00 | full | 2515 | 1.00 | 1.00 | full | 0 |
-| 10 | Can banks debit-freeze a customer's account merely because it filed... | Y | 54, 68(2), 68(3) | 54, 68(2), 68(3) | 0.67 | 1.00 | full | 2383 | 0.33 | 1.00 | full | 2560 | 0.33 | 0.50 | full | 0 |
-| 11 | If a customer opens an account in Chennai using a passport showing ... | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 1.00 | 1.00 | full | 1981 | 1.00 | 1.00 | full | 2436 | 0.50 | 0.20 | full | 0 |
-| 12 | Under what conditions can a bank rely on CKYCR records instead of r... | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2318 | 0.50 | 1.00 | full | 2556 | 0.50 | 1.00 | full | 0 |
-| 13 | How do the rules treat non-face-to-face onboarding via V-CIP versus... | Y | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 0.50 | 1.00 | full | 2181 | 0.83 | 1.00 | full | 2461 | 0.83 | 1.00 | full | 0 |
-| 14 | What exact monetary fine (in rupees) does RBI impose on a bank per ... | N | — | — | N/A | N/A | none | 2259 | N/A | N/A | none | 2523 | N/A | N/A | none | 0 |
-| 15 | Does the document specify a minimum CIBIL credit score required to ... | N | — | — | N/A | N/A | none | 2282 | N/A | N/A | none | 2594 | N/A | N/A | none | 0 |
-| 16 | How often do banks need to do re-KYC for high, medium, and low risk... | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2362 | 1.00 | 1.00 | full | 2323 | 1.00 | 0.50 | full | 0 |
-| 17 | What's the rupee limit where a walk-in customer needs full CDD? | Y | 21(5) | 21 | 1.00 | 1.00 | full | 2256 | 1.00 | 0.50 | full | 2042 | 1.00 | 0.33 | full | 0 |
-| 18 | How many years must a bank keep customer ID and transaction records? | Y | 50(1) | 50(1) | 1.00 | 0.50 | full | 2181 | 1.00 | 0.50 | full | 2454 | 1.00 | 0.50 | full | 0 |
-| 19 | What's the deadline for uploading a new customer's KYC data to CKYCR? | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2279 | 1.00 | 1.00 | full | 2517 | 1.00 | 0.50 | full | 0 |
-| 20 | What % ownership makes someone a BO in a company vs an unincorporat... | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2228 | 1.00 | 1.00 | full | 2482 | 1.00 | 1.00 | full | 0 |
-| 21 | What KYC steps are needed when a minor account holder turns 18? | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 2361 | 1.00 | 1.00 | full | 2614 | 1.00 | 0.50 | full | 0 |
-| 22 | How many notices before and reminders after the re-KYC due date mus... | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2263 | 1.00 | 1.00 | full | 2416 | 1.00 | 1.00 | full | 0 |
-| 23 | What are the balance, annual credit, and monthly withdrawal caps on... | Y | 28 | 28 | 0.00 | 0.00 | none | 2386 | 1.00 | 1.00 | full | 2577 | 1.00 | 1.00 | full | 0 |
-| 24 | Can a bank freeze an account just for filing an STR, or when can it... | Y | 54, 68(2) | 54, 68(2) | 1.00 | 0.50 | full | 2195 | 1.00 | 1.00 | full | 2559 | 1.00 | 0.40 | full | 0 |
-| 25 | How long do customers have to submit an updated OVD at onboarding v... | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 1.00 | 1.00 | full | 2247 | 1.00 | 1.00 | full | 2477 | 1.00 | 0.67 | full | 0 |
-| 26 | When can a bank download CKYCR records instead of collecting fresh ... | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2353 | 0.50 | 1.00 | full | 2547 | 0.50 | 0.50 | full | 0 |
-| 27 | How is V-CIP treated compared to non-V-CIP non-face-to-face onboard... | Y | 5(2)(xvi), 44(1) | 5(2)(xvi), 44(1) | 1.00 | 0.50 | full | 2283 | 1.00 | 0.29 | full | 2551 | 1.00 | 0.33 | full | 0 |
-| 28 | periodic KYC updation intervals | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2362 | 1.00 | 1.00 | full | 2264 | 1.00 | 0.50 | full | 0 |
-| 29 | walk-in customer CDD threshold | Y | 5(2)(v), 21(2), 21(5) | 5(2)(v), 21 | 0.00 | 0.00 | none | 2357 | 0.50 | 0.50 | full | 2502 | 1.00 | 0.50 | full | 0 |
-| 30 | record retention period | Y | 50(1), 50(2) | 50(1), 50(2) | 0.50 | 0.33 | full | 2038 | 1.00 | 0.40 | full | 2238 | 1.00 | 0.50 | full | 0 |
-| 31 | Aadhaar OTP e-KYC 1 year limit | Y | 25(6), 25(7) | 25(6), 25(7) | 0.50 | 1.00 | full | 2276 | 1.00 | 1.00 | full | 2579 | 1.00 | 1.00 | full | 0 |
-| 32 | CKYCR upload deadline | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2070 | 1.00 | 1.00 | full | 2531 | 1.00 | 0.50 | full | 0 |
-| 33 | beneficial owner threshold | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2103 | 1.00 | 1.00 | full | 2118 | 1.00 | 1.00 | full | 0 |
-| 34 | minor turning major KYC | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 1491 | 1.00 | 1.00 | full | 2292 | 1.00 | 0.50 | full | 0 |
-| 35 | periodic KYC advance notices and reminders | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2365 | 1.00 | 1.00 | full | 2386 | 1.00 | 1.00 | full | 0 |
-| 36 | small account limits | Y | 28(1), 28(2), 28(3), 28 | 28(1), 28(2), 28(3), 28 | 0.25 | 1.00 | full | 2239 | 1.00 | 1.00 | full | 2485 | 1.00 | 1.00 | full | 0 |
-| 37 | STR filing account freeze | Y | 54, 68(2), 68(3) | 54, 68(2), 68(3) | 0.33 | 0.25 | full | 2360 | 0.33 | 1.00 | full | 2500 | 0.67 | 0.33 | full | 0 |
-| 38 | deemed OVD address update timeline | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 0.50 | 1.00 | full | 2119 | 0.50 | 1.00 | full | 2266 | 0.50 | 1.00 | full | 0 |
-| 39 | CKYCR reliance and verification responsibility | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2224 | 0.50 | 1.00 | full | 2522 | 0.50 | 0.33 | full | 0 |
-| 40 | V-CIP vs non-face-to-face onboarding | Y | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 0.67 | 0.57 | full | 2084 | 0.83 | 0.86 | full | 2481 | 0.67 | 0.44 | full | 0 |
-| 41 | re-KYC frequency high medium low risk | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2236 | 1.00 | 1.00 | full | 2266 | 1.00 | 0.50 | full | 0 |
-| 42 | debit hold suspicious transaction SOP | Y | 68(2), 68(3) | 68(2), 68(3) | 1.00 | 0.50 | partial | 2344 | 1.00 | 0.22 | full | 2349 | 1.00 | 0.33 | full | 0 |
+| ID | Question | Ans | Expected Paras | Normalised Expected | rag Recall | rag Prec | rag Cov | rag Tok | wiki Recall | wiki Prec | wiki Cov | wiki Tok | notebook Recall | notebook Prec | notebook Cov | notebook Tok | notebook_agent Recall | notebook_agent Prec | notebook_agent Cov | notebook_agent Tok |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | What are the periodic KYC updation intervals for high, medium, and ... | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2173 | 1.00 | 1.00 | full | 2285 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 1929 |
+| 2 | What is the minimum transaction threshold that triggers Customer Du... | Y | 5(2)(v), 21(2), 21(5) | 5(2)(v), 21 | 0.50 | 0.50 | full | 2327 | 1.00 | 1.00 | full | 2476 | 1.00 | 0.67 | full | 0 | 1.00 | 0.67 | full | 1901 |
+| 3 | How long must a bank preserve customer identification and transacti... | Y | 50(1), 50(2) | 50(1), 50(2) | 0.50 | 1.00 | full | 2216 | 1.00 | 1.00 | full | 2456 | 1.00 | 0.67 | full | 0 | 1.00 | 1.00 | full | 1913 |
+| 4 | Are accounts opened via non-face-to-face Aadhaar OTP e-KYC allowed ... | Y | 25(6), 25(7) | 25(6), 25(7) | 0.50 | 1.00 | full | 2157 | 1.00 | 1.00 | full | 2572 | 1.00 | 0.33 | full | 0 | 0.50 | 0.50 | full | 2888 |
+| 5 | Within how many days must a bank upload a new customer's KYC record... | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2094 | 1.00 | 1.00 | full | 2530 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2552 |
+| 6 | What ownership thresholds define a Beneficial Owner for a company v... | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2325 | 1.00 | 1.00 | full | 2493 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 1905 |
+| 7 | What happens when an account was opened for a minor and the custome... | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 2354 | 1.00 | 1.00 | full | 2442 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 1869 |
+| 8 | How many advance intimations and post-due-date reminders must a ban... | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2378 | 1.00 | 1.00 | full | 2405 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2618 |
+| 9 | What are the balance and credit caps on a Small Account? | Y | 28(1), 28(2), 28(3), 28 | 28(1), 28(2), 28(3), 28 | 0.00 | 0.00 | none | 2307 | 0.75 | 1.00 | full | 2515 | 1.00 | 1.00 | full | 0 | 0.75 | 1.00 | full | 1887 |
+| 10 | Can banks debit-freeze a customer's account merely because it filed... | Y | 54, 68(2), 68(3) | 54, 68(2), 68(3) | 0.67 | 1.00 | full | 2383 | 0.33 | 1.00 | full | 2560 | 0.33 | 0.50 | full | 0 | 0.33 | 0.50 | full | 2608 |
+| 11 | If a customer opens an account in Chennai using a passport showing ... | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 1.00 | 1.00 | full | 1981 | 1.00 | 1.00 | full | 2436 | 0.50 | 0.20 | full | 0 | 0.50 | 0.20 | full | 2046 |
+| 12 | Under what conditions can a bank rely on CKYCR records instead of r... | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2318 | 0.50 | 1.00 | full | 2556 | 0.50 | 1.00 | full | 0 | 0.50 | 1.00 | full | 2843 |
+| 13 | How do the rules treat non-face-to-face onboarding via V-CIP versus... | Y | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 0.50 | 1.00 | full | 2181 | 0.83 | 1.00 | full | 2461 | 0.83 | 1.00 | full | 0 | 0.83 | 1.00 | full | 2159 |
+| 14 | What exact monetary fine (in rupees) does RBI impose on a bank per ... | N | — | — | N/A | N/A | none | 2259 | N/A | N/A | none | 2523 | N/A | N/A | none | 0 | N/A | N/A | none | 1745 |
+| 15 | Does the document specify a minimum CIBIL credit score required to ... | N | — | — | N/A | N/A | none | 2282 | N/A | N/A | none | 2594 | N/A | N/A | none | 0 | N/A | N/A | none | 1745 |
+| 16 | How often do banks need to do re-KYC for high, medium, and low risk... | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2362 | 1.00 | 1.00 | full | 2323 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 2703 |
+| 17 | What's the rupee limit where a walk-in customer needs full CDD? | Y | 21(5) | 21 | 1.00 | 1.00 | full | 2256 | 1.00 | 0.50 | full | 2042 | 1.00 | 0.33 | full | 0 | 1.00 | 0.33 | full | 2654 |
+| 18 | How many years must a bank keep customer ID and transaction records? | Y | 50(1) | 50(1) | 1.00 | 0.50 | full | 2181 | 1.00 | 0.50 | full | 2454 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 1847 |
+| 19 | What's the deadline for uploading a new customer's KYC data to CKYCR? | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2279 | 1.00 | 1.00 | full | 2517 | 1.00 | 0.50 | full | 0 | 1.00 | 1.00 | full | 2608 |
+| 20 | What % ownership makes someone a BO in a company vs an unincorporat... | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2228 | 1.00 | 1.00 | full | 2482 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 1915 |
+| 21 | What KYC steps are needed when a minor account holder turns 18? | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 2361 | 1.00 | 1.00 | full | 2614 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 1910 |
+| 22 | How many notices before and reminders after the re-KYC due date mus... | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2263 | 1.00 | 1.00 | full | 2416 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 1833 |
+| 23 | What are the balance, annual credit, and monthly withdrawal caps on... | Y | 28 | 28 | 0.00 | 0.00 | none | 2386 | 1.00 | 1.00 | full | 2577 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 1904 |
+| 24 | Can a bank freeze an account just for filing an STR, or when can it... | Y | 54, 68(2) | 54, 68(2) | 1.00 | 0.50 | full | 2195 | 1.00 | 1.00 | full | 2559 | 1.00 | 0.40 | full | 0 | 1.00 | 0.40 | full | 2522 |
+| 25 | How long do customers have to submit an updated OVD at onboarding v... | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 1.00 | 1.00 | full | 2247 | 1.00 | 1.00 | full | 2477 | 1.00 | 0.67 | full | 0 | 1.00 | 0.67 | full | 2684 |
+| 26 | When can a bank download CKYCR records instead of collecting fresh ... | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2353 | 0.50 | 1.00 | full | 2547 | 0.50 | 0.50 | full | 0 | 0.50 | 0.50 | full | 2059 |
+| 27 | How is V-CIP treated compared to non-V-CIP non-face-to-face onboard... | Y | 5(2)(xvi), 44(1) | 5(2)(xvi), 44(1) | 1.00 | 0.50 | full | 2283 | 1.00 | 0.29 | full | 2551 | 1.00 | 0.33 | full | 0 | 1.00 | 0.33 | full | 2894 |
+| 28 | periodic KYC updation intervals | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2362 | 1.00 | 1.00 | full | 2264 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 2681 |
+| 29 | walk-in customer CDD threshold | Y | 5(2)(v), 21(2), 21(5) | 5(2)(v), 21 | 0.00 | 0.00 | none | 2357 | 0.50 | 0.50 | full | 2502 | 1.00 | 0.50 | full | 0 | 1.00 | 1.00 | full | 2721 |
+| 30 | record retention period | Y | 50(1), 50(2) | 50(1), 50(2) | 0.50 | 0.33 | full | 2038 | 1.00 | 0.40 | full | 2238 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 2666 |
+| 31 | Aadhaar OTP e-KYC 1 year limit | Y | 25(6), 25(7) | 25(6), 25(7) | 0.50 | 1.00 | full | 2276 | 1.00 | 1.00 | full | 2579 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2662 |
+| 32 | CKYCR upload deadline | Y | 65(2) | 65(2) | 1.00 | 1.00 | full | 2070 | 1.00 | 1.00 | full | 2531 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 1811 |
+| 33 | beneficial owner threshold | Y | 5(1)(iv) | 5(1)(iv) | 1.00 | 1.00 | full | 2103 | 1.00 | 1.00 | full | 2118 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2707 |
+| 34 | minor turning major KYC | Y | 42(3)(v) | 42(3)(v) | 1.00 | 1.00 | full | 1491 | 1.00 | 1.00 | full | 2292 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 2640 |
+| 35 | periodic KYC advance notices and reminders | Y | 42(7) | 42(7) | 1.00 | 1.00 | full | 2365 | 1.00 | 1.00 | full | 2386 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2725 |
+| 36 | small account limits | Y | 28(1), 28(2), 28(3), 28 | 28(1), 28(2), 28(3), 28 | 0.25 | 1.00 | full | 2239 | 1.00 | 1.00 | full | 2485 | 1.00 | 1.00 | full | 0 | 1.00 | 1.00 | full | 2759 |
+| 37 | STR filing account freeze | Y | 54, 68(2), 68(3) | 54, 68(2), 68(3) | 0.33 | 0.25 | full | 2360 | 0.33 | 1.00 | full | 2500 | 0.67 | 0.33 | full | 0 | 0.67 | 0.33 | full | 2780 |
+| 38 | deemed OVD address update timeline | Y | 5(1)(xiv), 42(3)(ii) | 5(1)(xiv), 42(3)(ii) | 0.50 | 1.00 | full | 2119 | 0.50 | 1.00 | full | 2266 | 0.50 | 1.00 | full | 0 | 0.50 | 1.00 | full | 2613 |
+| 39 | CKYCR reliance and verification responsibility | Y | 23, 65(10) | 23, 65(10) | 0.50 | 1.00 | full | 2224 | 0.50 | 1.00 | full | 2522 | 0.50 | 0.33 | full | 0 | 0.50 | 0.33 | full | 2029 |
+| 40 | V-CIP vs non-face-to-face onboarding | Y | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 5(2)(xvi), 44(1), 44(2), 44(3), 44(6), 44 | 0.67 | 0.57 | full | 2084 | 0.83 | 0.86 | full | 2481 | 0.67 | 0.44 | full | 0 | 0.67 | 0.44 | full | 2912 |
+| 41 | re-KYC frequency high medium low risk | Y | 42(1) | 42(1) | 1.00 | 1.00 | full | 2236 | 1.00 | 1.00 | full | 2266 | 1.00 | 0.50 | full | 0 | 1.00 | 0.50 | full | 2683 |
+| 42 | debit hold suspicious transaction SOP | Y | 68(2), 68(3) | 68(2), 68(3) | 1.00 | 0.50 | partial | 2344 | 1.00 | 0.22 | full | 2349 | 1.00 | 0.33 | full | 0 | 1.00 | 0.33 | full | 2777 |
 
 ## Disagreements (Recall Delta >= 0.5)
 
@@ -83,6 +83,10 @@ Under the RBI KYC Directions, Customer Due Diligence (CDD) and customer identifi
 
 Additionally, identification is required if the bank has reason to believe that a walk-in customer is intentionally structuring a transaction into a series of transactions below the ₹50,000 threshold [Para 21, p. 24].
 
+#### Mode `notebook_agent` (recall=1.00, precision=0.67, coverage=full)
+
+The minimum transaction threshold that triggers Customer Due Diligence for a walk‑in customer is ₹50,000, whether the amount is in a single transaction or in multiple connected transactions. Identification is also required if the bank suspects the customer is deliberately structuring transactions to stay below this ₹50,000 limit. [Para 5(2)(v), p. 11] [Para 21, p. 24] [Para 22, p. 24-25]
+
 ### Q3 (recall delta: 0.50)
 
 **Question:** How long must a bank preserve customer identification and transaction records?
@@ -104,6 +108,10 @@ Under the Reserve Bank of India (RBI) KYC Directions, record retention rules and
 - Transaction Records: Banks must maintain all necessary records of domestic and international transactions between the bank and the customer for at least five years from the date of the transaction [Para 50(1), p. 53].
 - Customer Identification Records: Banks must preserve records pertaining to customer identification and addresses, obtained while opening the account and during the business relationship, for at least five years after the business relationship has ended [Para 50(2), p. 53].
 - Debit Hold Records: Banks must maintain all necessary information regarding amounts and accounts put on debit hold for five years from the date of placing the debit hold [Para 50(1), p. 53] [Para 50(1A), p. 53].
+
+#### Mode `notebook_agent` (recall=1.00, precision=1.00, coverage=full)
+
+Banks must preserve transaction records for at least five years from the date of the transaction [Para 50(1), p. 53]. Customer identification and address records must be kept for at least five years after the business relationship ends [Para 50(2), p. 53].
 
 ### Q4 (recall delta: 0.50)
 
@@ -130,6 +138,10 @@ Under the RBI KYC Directions, the exact conditions and restrictions include:
 - Balance & Credit Limits: Aggregate deposit balance cannot exceed Rupees One Lakh (operations cease if breached until CDD is done), and total annual credits cannot exceed Rupees Two Lakh [Para 25(3), p. 30-31] [Para 25(4), p. 31].
 - Borrowal Limit: Only term loans up to ₹60,000 in a year are permitted [Para 25(5), p. 31] [Para 25(6), p. 31] [Para 25(8), p. 31].
 
+#### Mode `notebook_agent` (recall=0.50, precision=0.50, coverage=full)
+
+No, accounts opened via non-face-to-face Aadhaar OTP e‑KYC are not allowed to operate indefinitely without full KYC. They may operate for a maximum of one year, after which full Customer Due Diligence must be completed; otherwise the deposit account must be closed and the borrowal account must stop accepting debits [Para 25(6), p. 31] [Para 25(8), p. 31].
+
 ### Q9 (recall delta: 1.00)
 
 **Question:** What are the balance and credit caps on a Small Account?
@@ -155,6 +167,10 @@ A Small Account is subject to the following balance, credit, and transaction cap
 - Balance Cap: The balance at any point of time does not exceed ₹50,000 [Para 28(3), p. 36]. The bank shall not consider this balance limit when making deposits through Government grants, welfare benefits, and payment against procurements [Para 28(3), p. 36].
 - Withdrawal and Transfer Limit: The aggregate of all withdrawals and transfers in a month does not exceed ₹10,000 [Para 28(2), p. 36].
 
+#### Mode `notebook_agent` (recall=0.75, precision=1.00, coverage=full)
+
+The balance cap for a Small Account is ₹50,000 [Para 28(3), p. 36] and the credit cap is ₹1,00,000 per financial year [Para 28(1), p. 36].
+
 ### Q11 (recall delta: 0.50)
 
 **Question:** If a customer opens an account in Chennai using a passport showing a New Delhi address, and later updates their address during periodic KYC, how do the verification timelines differ?
@@ -174,6 +190,10 @@ When the account is opened, the passport (an Officially Valid Document) is accep
 When opening an account in Chennai using an OVD (such as a passport) showing a New Delhi address, a deemed OVD is accepted for proof of address, but the customer must submit an OVD with their current address within three months [Para 5(1)(xiv), p. 8-9].
 
 During periodic KYC, verification timelines follow a risk-based schedule: at least once every two years for high-risk customers, eight years for medium-risk customers, and 10 years for low-risk customers [Para 42(1), p. 42]. For address changes during periodic KYC, the bank obtains a self-declaration of the new address [Para 42(1), p. 42] [Para 42(2), p. 42] [Para 42(3)(i), p. 42], and if using Aadhaar OTP-based e-KYC, declaring a current address different from Aadhaar does not require positive confirmation [Para 42(3)(vii), p. 44].
+
+#### Mode `notebook_agent` (recall=0.50, precision=0.20, coverage=full)
+
+When opening an account in Chennai using an OVD (e.g., a passport) that shows a New Delhi address, the bank may accept the document as a deemed OVD for proof of address, but the customer must provide an OVD reflecting their current address within three months [Para 5(1)(xiv), p. 8-9]. During periodic KYC, address verification follows the regular risk‑based schedule: at least once every two years for high‑risk customers, every eight years for medium‑risk customers, and every ten years for low‑risk customers [Para 42(1), p. 42]. For an address change identified during periodic KYC, the bank obtains a self‑declaration of the new address, and if the update is done via Aadhaar OTP‑based e‑KYC, a declaration of a current address different from Aadhaar does not require additional positive confirmation [Para 42(2), p. 42] [Para 42(3)(i), p. 42] [Para 42(3)(vii), p. 44].
 
 ### Q23 (recall delta: 1.00)
 
@@ -200,6 +220,10 @@ For a Small Account, the RBI KYC Directions stipulate the following specific lim
 - Annual Credit Cap: The aggregate of all credits in a financial year shall not exceed Rupees One Lakh [Para 28(1), p. 36].
 - Monthly Withdrawal Cap: The aggregate of all withdrawals and transfers in a month shall not exceed ₹10,000 [Para 28(2), p. 36].
 
+#### Mode `notebook_agent` (recall=1.00, precision=1.00, coverage=full)
+
+For a Small Account, the balance cap is ₹50,000 [Para 28(3), p. 36]; the annual credit cap is ₹100,000 [Para 28(1), p. 36]; and the monthly withdrawal cap is ₹10,000 [Para 28(2), p. 36].
+
 ### Q29 (recall delta: 1.00)
 
 **Question:** walk-in customer CDD threshold
@@ -225,6 +249,10 @@ Under the Reserve Bank of India (RBI) KYC Directions:
 - CDD Threshold: Banks must undertake Customer Due Diligence (CDD) for a walk-in customer when carrying out transactions where the amount involved is equal to or exceeds ₹50,000, whether conducted as a single transaction or several transactions that appear to be connected [Para 5(2)(v), p. 11] [Para 21, p. 24].
 - Intentional Structuring: Identification is mandatory if the bank has reason to believe a walk-in customer is intentionally structuring transactions into a series below the ₹50,000 threshold [Para 21, p. 24].
 - Third-Party Products: For selling third-party products as agents, a walk-in customer's identity and address must be verified for transactions above ₹50,000 [Para 77, p. 72-73].
+
+#### Mode `notebook_agent` (recall=1.00, precision=1.00, coverage=full)
+
+Banks must undertake Customer Due Diligence (CDD) for a walk‑in customer when carrying out transactions where the amount involved is equal to or exceeds ₹50,000, whether conducted as a single transaction or several transactions that appear to be connected [Para 5(2)(v), p. 11] [Para 21, p. 24].
 
 ### Q30 (recall delta: 0.50)
 
@@ -254,6 +282,10 @@ Under the RBI KYC Directions, the record retention periods are:
 - Debit Hold Records: Maintain all necessary information regarding amounts and accounts placed on debit hold for five years from the date of placing the debit hold [Para 50(1A), p. 53].
 - Non-Profit Organisation Records: Preserve DARPAN Portal registration records for five years after the business relationship has ended or the account has been closed, whichever is later [Para 51, p. 54].
 
+#### Mode `notebook_agent` (recall=1.00, precision=0.50, coverage=full)
+
+Transaction records must be kept for at least five years from the transaction date [Para 50(1), p. 53]. Customer identification and address records must be retained for at least five years after the business relationship ends [Para 50(2), p. 53]. Debit hold information must be maintained for five years from the date the hold was placed [Para 50(1A), p. 53]. Records for non‑profit organisations on the DARPAN Portal must be kept for five years after the relationship ends or the account is closed, whichever is later [Para 51, p. 54].
+
 ### Q31 (recall delta: 0.50)
 
 **Question:** Aadhaar OTP e-KYC 1 year limit
@@ -275,6 +307,10 @@ Accounts opened using Aadhaar OTP-based e-KYC in non-face-to-face mode (both dep
 If the bank does not complete the required CDD procedure within one year:
 - For deposit accounts, the bank must close the account immediately [Para 25(6), p. 31] [Para 25(7), p. 31].
 - For borrowal accounts, the bank shall allow no further debits [Para 25(6), p. 31] [Para 25(7), p. 31].
+
+#### Mode `notebook_agent` (recall=1.00, precision=1.00, coverage=full)
+
+Accounts opened using Aadhaar OTP‑based e‑KYC in non‑face‑to‑face mode (both deposit and borrowal) cannot operate for more than one year unless the bank carries out identification per paragraph 23 or V‑CIP (paragraphs 26 and 27), including fresh Aadhaar OTP authentication if Aadhaar details are used for V‑CIP [Para 25(6), p. 31]. If the bank does not complete the required CDD procedure within one year, the bank must close deposit accounts immediately [Para 25(6), p. 31] [Para 25(7), p. 31] and shall allow no further debits on borrowal accounts [Para 25(6), p. 31] [Para 25(7), p. 31].
 
 ### Q36 (recall delta: 0.75)
 
@@ -302,4 +338,8 @@ Under the RBI KYC Directions, a Small Account is subject to the following exact 
 - Balance limit: The balance at any point of time shall not exceed ₹50,000 [Para 28(3), p. 36]. This limit does not apply to deposits made through Government grants, welfare benefits, or payments against procurements [Para 28(3), p. 36].
 - Operational period: The account remains operational initially for 12 months, which can be extended for a further 12 months if the account holder furnishes evidence of having applied for an Officially Valid Document (OVD) during the first 12 months [Para 28(4)(v), p. 36].
 - Foreign remittances: Foreign remittances cannot be credited to the account unless the customer's identity is fully established [Para 28(4)(ix), p. 37].
+
+#### Mode `notebook_agent` (recall=1.00, precision=1.00, coverage=full)
+
+A Small Account may have aggregate credits of up to ₹1,00,000 in a financial year [Para 28(1), p. 36]; aggregate withdrawals and transfers of up to ₹10,000 in any month [Para 28(2), p. 36]; and a balance that never exceeds ₹50,000, except for deposits from government grants, welfare benefits, or procurement payments [Para 28(3), p. 36]. The account is initially operational for 12 months and can be extended for another 12 months if the holder shows evidence of applying for an Officially Valid Document during the first year [Para 28(4)(v), p. 36]. Foreign remittances are prohibited unless the customer’s identity is fully established [Para 28(4)(ix), p. 37].
 
