@@ -222,6 +222,23 @@ def test_final_answer_without_an_action_name_is_a_finish(script: Any) -> None:
     assert (res.coverage, res.steps[-1]["action"]) == ("partial", "finish")
 
 
+def test_time_limit_that_the_rule_does_not_state_is_sent_back_once(script: Any) -> None:
+    def count(limit: str) -> dict[str, str]:
+        sql = f"SELECT COUNT(*) AS n FROM customer WHERE LAST_KYC_UPDATE_DATE <= date('now', '{limit}')"
+        return {"action": "run_sql", "sql": sql}
+
+    reply = "Update KYC every ten years, plus 1 year of extra time [1]."
+    done = _finish(rules=[RULE], data_answer="The count is in the table.")
+    script(ASK, SCHEMA, count("-11 years"), count("-10 years"), done, reply=reply)
+    res = run_agent("Who is overdue?", True, _config())
+    assert "does not state the time limit 11" in res.steps[2]["outcome"]
+    assert "'-10 years'" in res.sql
+    assert (res.coverage, res.attempts) == ("full", [])
+
+    script(ASK, SCHEMA, count("-120 months"), count("-120 months"), done, reply=reply)
+    assert "'-120 months'" in run_agent("Who is overdue?", True, _config()).sql
+
+
 def test_only_data_questions_accept_a_general_rule(script: Any) -> None:
     seen = script(ASK, SCHEMA, COUNT, _finish(rules=[RULE], data_answer="1000 customers."))
     run_agent("Q", True, _config())

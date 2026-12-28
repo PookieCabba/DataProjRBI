@@ -82,6 +82,11 @@ SCHEMA_REMINDER = (
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
 _PAGE_NOTE_RE = re.compile(r"\s*\(pp?\.[^)]*\)", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_SQL_INTERVAL_RE = re.compile(r"'\s*[+-]?(\d+)\s+(?:day|month|year)s?\s*'", re.IGNORECASE)
+_NUMBER_WORDS = (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen twenty"
+).split()
 _CUSTOMER_ID_RE = re.compile(r"\bUC\d{4,}\b|\b\d{10}\b", re.IGNORECASE)
 
 AGENT_SYSTEM_PROMPT = f"""You are the planning step of a banking assistant. You answer one question by choosing one action at a time. After each action you see its result, and then you choose the next one.
@@ -135,6 +140,7 @@ class _Run:
     paras: dict[str, dict[str, Any]] = field(default_factory=dict)
     schema_seen: bool = False
     sql_runs: int = 0
+    limit_warned: bool = False
     sql_errors: list[str] = field(default_factory=list)
     sql: str | None = None
     data: pd.DataFrame = field(default_factory=pd.DataFrame)
@@ -228,6 +234,15 @@ def _get_schema(run: _Run) -> str:
     return f"{schema}{glossary}\n\n{SCHEMA_REMINDER}"
 
 
+def _unstated_limits(run: _Run, sql: str) -> list[str]:
+    """Return the time spans in the SQL that neither the rule, the question nor the glossary states."""
+    texts = [run.question, *(_CITE_TAG_RE.sub("", text) for text in run.notebook_texts)]
+    words = set(re.findall(r"[a-z]+", " ".join(texts).lower()))
+    known = _numbers(" ".join([*texts, load_glossary()]))
+    known |= {str(n) for n, word in enumerate(_NUMBER_WORDS, start=1) if word in words}
+    return sorted(set(_SQL_INTERVAL_RE.findall(sql)) - known)
+
+
 def _run_sql(run: _Run, action: dict[str, Any]) -> str:
     """Validate and run one SELECT with the same safety checks as the data route."""
     if not run.needs_data:
@@ -239,8 +254,16 @@ def _run_sql(run: _Run, action: dict[str, Any]) -> str:
     if run.sql_runs >= MAX_SQL_RUNS:
         return "Refused: SQL was already tried the maximum number of times. Finish now."
 
-    run.sql_runs += 1
     sql = _clean_sql_output(_text(action, "sql"))
+    unstated = _unstated_limits(run, sql)
+    if unstated and not run.limit_warned:  # Say it once: 24 months for "two years" is fine.
+        run.limit_warned = True
+        return (
+            f"Not run: the rule does not state the time limit {', '.join(unstated)} in this SQL. Use the "
+            "normal limit exactly as the rule states it, and do not add a grace period or other extra time."
+        )
+
+    run.sql_runs += 1
     is_valid, reason = validate_sql(sql, _get_allowed_tables(run.config))
     if not is_valid:
         run.sql_errors.append(reason)
