@@ -74,7 +74,9 @@ SCHEMA_REMINDER = (
     "to count the customers the rule applies to. Finish, and name what is missing in \"missing_data\".\n"
     "- The user sees the full table of your last run_sql. For \"which\", \"list\" or \"show\", that must be "
     "the list itself. Its row count is already the total, so do not count again.\n"
-    "- Use LIMIT only if the user asks for a number of rows."
+    "- Use LIMIT only if the user asks for a number of rows.\n"
+    "- \"Overdue\" means past the normal time limit in the rule. Leave extra time that the Directions "
+    "allow after it (a grace period or a transition date) out of the SQL, and mention it in \"assumptions\"."
 )
 
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
