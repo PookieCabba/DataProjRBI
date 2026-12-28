@@ -244,6 +244,22 @@ def _record_groq_headers(headers: Mapping[str, Any] | None) -> None:
             break
 
 
+def _json_at_end(text: str) -> str:
+    """Return the JSON object that a text ends with, or an empty string."""
+    text = text.strip()
+    decoder = json.JSONDecoder()
+    start = text.find("{")
+    while start >= 0:
+        try:
+            _, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            end = -1
+        if end == len(text):
+            return text[start:]
+        start = text.find("{", start + 1)
+    return ""
+
+
 def _call_groq(
     config: Config,
     system_prompt: str,
@@ -328,8 +344,14 @@ def _call_groq(
 
     choices = data.get("choices") or []
     first = choices[0] if choices else {}
-    content = str((first.get("message") or {}).get("content") or "").strip()
+    message = first.get("message") or {}
+    content = str(message.get("content") or "").strip()
     finish_reason = first.get("finish_reason")
+    if not content and finish_reason == "stop":
+        # gpt-oss sometimes writes its finished JSON answer at the end of the reasoning field.
+        content = _json_at_end(str(message.get("reasoning") or ""))
+        if content:
+            logger.info("Groq put the JSON answer in the reasoning field; using it.")
     if not content:
         c_tok = int(usage.get("completion_tokens") or 0) if isinstance(usage, dict) else None
         raise LLMEmptyResponseError(finish_reason, c_tok)

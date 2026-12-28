@@ -60,6 +60,40 @@ def test_two_empty_replies_raise_and_classify(monkeypatch, tmp_path, groq_cfg):
     assert "empty" in user_message_for_error_reason("empty_response").lower()
 
 
+def _reply_with_reasoning(reasoning: str, finish_reason: str = "stop") -> _FakeResp:
+    resp = _FakeResp("", finish_reason)
+    resp.json()["choices"][0]["message"]["reasoning"] = reasoning
+    return resp
+
+
+def test_json_answer_in_reasoning_field_is_used_without_a_retry(monkeypatch, tmp_path, groq_cfg):
+    action = '{"action":"run_sql","sql":"SELECT 1","extra":{"a":[1]}}'
+    replies = [_reply_with_reasoning(f"Use {{H, M}} categories. We need SQL.{action}")]
+    monkeypatch.setattr(client.httpx, "post", lambda url, headers, json, timeout: replies.pop(0))
+    assert generate("sys", "user", config=groq_cfg, log_path=tmp_path / "log.jsonl") == action
+
+
+@pytest.mark.parametrize(
+    ("reasoning", "finish_reason"),
+    [
+        ("We should ask the notebook first.", "stop"),
+        ('Maybe {"action":"finish"} but first check the schema.', "stop"),
+        ('We need SQL.{"action":"run_sql","sql":"SEL', "stop"),
+        ('We need SQL.{"action":"run_sql"}', "length"),
+    ],
+)
+def test_unfinished_reasoning_is_never_used_as_the_answer(
+    monkeypatch, tmp_path, groq_cfg, reasoning, finish_reason
+):
+    monkeypatch.setattr(
+        client.httpx,
+        "post",
+        lambda url, headers, json, timeout: _reply_with_reasoning(reasoning, finish_reason),
+    )
+    with pytest.raises(LLMEmptyResponseError):
+        generate("sys", "user", config=groq_cfg, log_path=tmp_path / "log.jsonl")
+
+
 def test_connect_error_is_retried(monkeypatch, tmp_path, groq_cfg):
     attempts = {"n": 0}
 
