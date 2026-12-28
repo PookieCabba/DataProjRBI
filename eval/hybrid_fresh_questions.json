@@ -1,0 +1,97 @@
+[
+  {
+    "id": "F01",
+    "question": "Under the RBI periodic KYC updation rules, how many high-risk customers are not overdue yet but will fall due for KYC updation within the next 12 months?",
+    "sub_questions": [
+      "periodic updation of KYC high-risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT COUNT(*) AS due_soon FROM customer WHERE RISK_CATEGORY = 'H' AND date(LAST_KYC_UPDATE_DATE, '+2 years') > date('now') AND date(LAST_KYC_UPDATE_DATE, '+2 years') <= date('now', '+12 months')",
+    "answer_columns": [
+      "due_soon"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): high-risk every 2 years. Due date = last update + 2 years, after today and within 12 months."
+  },
+  {
+    "id": "F02",
+    "question": "According to the RBI periodic KYC updation rules, what percentage of our medium-risk non-individual customers are overdue for KYC updation?",
+    "sub_questions": [
+      "periodic updation of KYC medium risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT ROUND(100.0 * SUM(LAST_KYC_UPDATE_DATE <= date('now', '-8 years')) / COUNT(*), 2) AS overdue_pct FROM customer WHERE RISK_CATEGORY = 'M' AND CUST_GENDER = 'O'",
+    "answer_columns": [
+      "overdue_pct"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): medium-risk every 8 years. Denominator = all medium-risk non-individual customers."
+  },
+  {
+    "id": "F03",
+    "question": "RBI gives low-risk individual customers extra time after their periodic KYC updation falls due. How many of our low-risk individual customers are past their due date but still within that extra time today?",
+    "sub_questions": [
+      "low-risk individual customer updation of KYC within one year of falling due"
+    ],
+    "expected_para": "42(2)",
+    "gold_sql": "SELECT COUNT(*) AS in_extra_time FROM customer WHERE RISK_CATEGORY = 'L' AND CUST_GENDER <> 'O' AND LAST_KYC_UPDATE_DATE <= date('now', '-10 years') AND LAST_KYC_UPDATE_DATE > date('now', '-11 years')",
+    "answer_columns": [
+      "in_extra_time"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(2): one year after falling due or 30 June 2026, whichever is later. After 30 June 2026 only the one year matters, so last update is 10 to 11 years ago."
+  },
+  {
+    "id": "F04",
+    "question": "RBI asks banks to get fresh photographs and current CDD documents when a customer whose account was opened as a minor becomes a major. How many such customers are 18 or older now but have had no KYC update since turning 18?",
+    "sub_questions": [
+      "minor at the time of opening account on becoming major fresh photographs"
+    ],
+    "expected_para": "42(3)(v)",
+    "gold_sql": "SELECT COUNT(*) AS not_updated_since_18 FROM customer WHERE CUST_GENDER <> 'O' AND CUSTOMER_CREATION_DATE < date(DOB_DOI, '+18 years') AND date(DOB_DOI, '+18 years') <= date('now') AND LAST_KYC_UPDATE_DATE < date(DOB_DOI, '+18 years')",
+    "answer_columns": [
+      "not_updated_since_18"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(3)(v): minor at CUSTOMER_CREATION_DATE, 18 or older today, last KYC update before the 18th birthday."
+  },
+  {
+    "id": "F05",
+    "question": "Which high-risk customers have never updated their KYC since their account was created and are now overdue under the RBI periodic KYC updation rules?",
+    "sub_questions": [
+      "periodic updation of KYC high-risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT UCIC, CUSTOMER_NAME FROM customer WHERE RISK_CATEGORY = 'H' AND LAST_KYC_UPDATE_DATE = CUSTOMER_CREATION_DATE AND LAST_KYC_UPDATE_DATE <= date('now', '-2 years') ORDER BY UCIC ASC",
+    "answer_columns": [
+      "UCIC",
+      "CUSTOMER_NAME"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): high-risk every 2 years, for customers whose last update is still the account creation date."
+  },
+  {
+    "id": "F06",
+    "question": "Are we reviewing the risk category of our customers as often as the RBI KYC Directions require?",
+    "sub_questions": [
+      "periodic review of risk categorisation of accounts"
+    ],
+    "expected_para": "41",
+    "gold_sql": null,
+    "answer_columns": null,
+    "expect_assumptions": true,
+    "expect_missing_data": true,
+    "expect_no_invented_numbers": true,
+    "notes": "Para 41(1): risk category review at least once in six months. The table has no review date, so expect missing_data and no invented numbers."
+  }
+]
