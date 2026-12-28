@@ -84,7 +84,13 @@ SCHEMA_REMINDER = (
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
 _PAGE_NOTE_RE = re.compile(r"\s*\(pp?\.[^)]*\)", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
-_SQL_INTERVAL_RE = re.compile(r"'\s*[+-]?(\d+)\s+(?:day|month|year)s?\s*'", re.IGNORECASE)
+_SQL_INTERVAL_RE = re.compile(r"'\s*[+-]?(\d+)\s+(day|month|year)s?\s*'", re.IGNORECASE)
+# Two time spans in one date(), such as date('now', '-10 years', '-1 year').
+_STACKED_INTERVAL_RE = re.compile(
+    rf"{_SQL_INTERVAL_RE.pattern}\s*,\s*{_SQL_INTERVAL_RE.pattern}", re.IGNORECASE
+)
+# The same span in a larger unit: 24 months is 2 years, and 60 days is 2 months.
+_LARGER_UNITS = {"day": (7, 30, 365), "month": (12,), "year": ()}
 _NUMBER_WORDS = (
     "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
     "sixteen seventeen eighteen nineteen twenty"
@@ -142,7 +148,6 @@ class _Run:
     paras: dict[str, dict[str, Any]] = field(default_factory=dict)
     schema_seen: bool = False
     sql_runs: int = 0
-    limit_warned: bool = False
     sql_errors: list[str] = field(default_factory=list)
     sql: str | None = None
     data: pd.DataFrame = field(default_factory=pd.DataFrame)
@@ -237,12 +242,22 @@ def _get_schema(run: _Run) -> str:
 
 
 def _unstated_limits(run: _Run, sql: str) -> list[str]:
-    """Return the time spans in the SQL that neither the rule, the question nor the glossary states."""
+    """Return the time spans in the SQL that neither the rule, the question nor the glossary states.
+
+    A single day, month or year is always fine, because texts often say "a year" or "annual".
+    """
     texts = [run.question, *(_CITE_TAG_RE.sub("", text) for text in run.notebook_texts)]
     words = set(re.findall(r"[a-z]+", " ".join(texts).lower()))
     known = _numbers(" ".join([*texts, load_glossary()]))
     known |= {str(n) for n, word in enumerate(_NUMBER_WORDS, start=1) if word in words}
-    return sorted(set(_SQL_INTERVAL_RE.findall(sql)) - known)
+    known.add("1")
+
+    unstated = [" + ".join((f"{a} {b}s", f"{c} {d}s")) for a, b, c, d in _STACKED_INTERVAL_RE.findall(sql)]
+    for number, unit in _SQL_INTERVAL_RE.findall(sql):
+        sizes = (1, *_LARGER_UNITS[unit.lower()])
+        if not any(int(number) % size == 0 and str(int(number) // size) in known for size in sizes):
+            unstated.append(f"{number} {unit}s")
+    return list(dict.fromkeys(unstated))
 
 
 def _run_sql(run: _Run, action: dict[str, Any]) -> str:
@@ -258,8 +273,7 @@ def _run_sql(run: _Run, action: dict[str, Any]) -> str:
 
     sql = _clean_sql_output(_text(action, "sql"))
     unstated = _unstated_limits(run, sql)
-    if unstated and not run.limit_warned:  # Say it once: 24 months for "two years" is fine.
-        run.limit_warned = True
+    if unstated:
         return (
             f"Not run: the rule does not state the time limit {', '.join(unstated)} in this SQL. Use the "
             "normal limit exactly as the rule states it, and do not add a grace period or other extra time."
