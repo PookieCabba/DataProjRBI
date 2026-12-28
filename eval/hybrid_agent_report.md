@@ -1,15 +1,15 @@
 # Hybrid Evaluation Report
 
-- **Passed:** 2/6
-- **LLM calls:** 20 live, 0 cache hits
+- **Passed:** 6/6
+- **LLM calls:** 12 live, 12 cache hits
 
-## H01 — FAIL
+## H01 — PASS
 
 - **Question:** Under the RBI KYC Directions, which customers were minors when their account was created and are 18 or older now, requiring fresh photographs and KYC updation?
 - **Generated `data_question`:** _(none)_
-- **Coverage:** `error`
-- **Row counts:** gold=131 | system=0
-- **Failure reason:** data: missing/failed SQL (error='The AI returned an empty answer. Please ask the question again.'); citation: expected Para 42(3)(v) not in cited=[]; assumptions: assumptions empty
+- **Coverage:** `full`
+- **Row counts:** gold=131 | system=131
+- **Failure reason:** None
 
 **Gold SQL:**
 ```sql
@@ -17,7 +17,9 @@ SELECT UCIC, CUSTOMER_NAME, DOB_DOI, CUSTOMER_CREATION_DATE FROM customer WHERE 
 ```
 
 **System SQL:**
-_(none)_
+```sql
+SELECT UCIC, CUSTOMER_NAME, DOB_DOI, CUSTOMER_CREATION_DATE, (strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI)) AS current_age, (strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI)) AS age_at_opening FROM customer WHERE CUST_GENDER <> 'O' AND ((strftime('%Y',CUSTOMER_CREATION_DATE) - strftime('%Y',DOB_DOI)) - (strftime('%m-%d',CUSTOMER_CREATION_DATE) < strftime('%m-%d',DOB_DOI))) < 18 AND ((strftime('%Y','now') - strftime('%Y',DOB_DOI)) - (strftime('%m-%d','now') < strftime('%m-%d',DOB_DOI))) >= 18
+```
 
 **Gold first 3 rows:**
 ```json
@@ -44,15 +46,42 @@ _(none)_
 ```
 
 **System first 3 rows:**
-_(none)_
+```json
+[
+  {
+    "UCIC": "UC000007",
+    "CUSTOMER_NAME": "Saumya Mall",
+    "DOB_DOI": "1979-12-04",
+    "CUSTOMER_CREATION_DATE": "1990-05-14",
+    "current_age": 47,
+    "age_at_opening": 10
+  },
+  {
+    "UCIC": "UC000013",
+    "CUSTOMER_NAME": "Tripti Yadav",
+    "DOB_DOI": "2000-11-04",
+    "CUSTOMER_CREATION_DATE": "2014-05-26",
+    "current_age": 26,
+    "age_at_opening": 13
+  },
+  {
+    "UCIC": "UC000022",
+    "CUSTOMER_NAME": "Nihal Shere",
+    "DOB_DOI": "2007-04-19",
+    "CUSTOMER_CREATION_DATE": "2014-08-27",
+    "current_age": 19,
+    "age_at_opening": 7
+  }
+]
+```
 
-## H02 — FAIL
+## H02 — PASS
 
 - **Question:** According to the RBI periodic KYC updation timelines by risk category (high, medium, and low risk), how many customers are overdue for KYC updation in each risk category?
 - **Generated `data_question`:** _(none)_
-- **Coverage:** `error`
-- **Row counts:** gold=3 | system=0
-- **Failure reason:** data: missing/failed SQL (error='The AI returned an empty answer. Please ask the question again.'); citation: expected Para 42(1) not in cited=[]; assumptions: assumptions empty
+- **Coverage:** `full`
+- **Row counts:** gold=3 | system=3
+- **Failure reason:** None
 
 **Gold SQL:**
 ```sql
@@ -60,7 +89,9 @@ SELECT RISK_CATEGORY, COUNT(*) AS overdue_customers FROM customer WHERE (RISK_CA
 ```
 
 **System SQL:**
-_(none)_
+```sql
+SELECT RISK_CATEGORY, COUNT(*) AS overdue_count FROM customer WHERE (RISK_CATEGORY = 'H' AND LAST_KYC_UPDATE_DATE <= date('now', '-2 years')) OR (RISK_CATEGORY = 'M' AND LAST_KYC_UPDATE_DATE <= date('now', '-8 years')) OR (RISK_CATEGORY = 'L' AND LAST_KYC_UPDATE_DATE <= date('now', '-10 years')) GROUP BY RISK_CATEGORY
+```
 
 **Gold first 3 rows:**
 ```json
@@ -81,15 +112,30 @@ _(none)_
 ```
 
 **System first 3 rows:**
-_(none)_
+```json
+[
+  {
+    "RISK_CATEGORY": "H",
+    "overdue_count": 54
+  },
+  {
+    "RISK_CATEGORY": "L",
+    "overdue_count": 125
+  },
+  {
+    "RISK_CATEGORY": "M",
+    "overdue_count": 33
+  }
+]
+```
 
-## H03 — FAIL
+## H03 — PASS
 
 - **Question:** Under the RBI periodic KYC updation rules, which 5 pincodes have the most overdue high-risk customers?
 - **Generated `data_question`:** _(none)_
-- **Coverage:** `none`
-- **Row counts:** gold=5 | system=0
-- **Failure reason:** data: missing/failed SQL (error=None); citation: expected Para 42(1) not in cited=[]; assumptions: assumptions empty
+- **Coverage:** `full`
+- **Row counts:** gold=5 | system=5
+- **Failure reason:** None
 
 **Gold SQL:**
 ```sql
@@ -97,7 +143,15 @@ SELECT COM_AREA_PINCODE, COUNT(*) AS overdue_high_risk_customers FROM customer W
 ```
 
 **System SQL:**
-_(none)_
+```sql
+SELECT COM_AREA_PINCODE, COUNT(*) AS overdue_high_risk_cnt
+FROM customer
+WHERE RISK_CATEGORY = 'H'
+  AND date(LAST_KYC_UPDATE_DATE) <= date('now','-2 years')
+GROUP BY COM_AREA_PINCODE
+ORDER BY overdue_high_risk_cnt DESC, COM_AREA_PINCODE ASC
+LIMIT 5
+```
 
 **Gold first 3 rows:**
 ```json
@@ -118,15 +172,30 @@ _(none)_
 ```
 
 **System first 3 rows:**
-_(none)_
+```json
+[
+  {
+    "COM_AREA_PINCODE": "110001",
+    "overdue_high_risk_cnt": 4
+  },
+  {
+    "COM_AREA_PINCODE": "411014",
+    "overdue_high_risk_cnt": 4
+  },
+  {
+    "COM_AREA_PINCODE": "500001",
+    "overdue_high_risk_cnt": 4
+  }
+]
+```
 
-## H04 — FAIL
+## H04 — PASS
 
 - **Question:** Under the RBI periodic KYC updation rules, how many low-risk senior citizen customers are overdue for KYC updation?
 - **Generated `data_question`:** _(none)_
-- **Coverage:** `none`
-- **Row counts:** gold=1 | system=0
-- **Failure reason:** data: missing/failed SQL (error=None); citation: expected Para 42(1) not in cited=[]; assumptions: assumptions empty
+- **Coverage:** `full`
+- **Row counts:** gold=1 | system=1
+- **Failure reason:** None
 
 **Gold SQL:**
 ```sql
@@ -134,7 +203,9 @@ SELECT COUNT(*) AS overdue_low_risk_seniors FROM customer WHERE RISK_CATEGORY = 
 ```
 
 **System SQL:**
-_(none)_
+```sql
+SELECT COUNT(*) AS overdue_low_risk_seniors FROM customer WHERE RISK_CATEGORY = 'L' AND SENIOR_CITIZEN_FLAG IN ('S','SS') AND LAST_KYC_UPDATE_DATE <= date('now','-10 years')
+```
 
 **Gold first 3 rows:**
 ```json
@@ -146,7 +217,13 @@ _(none)_
 ```
 
 **System first 3 rows:**
-_(none)_
+```json
+[
+  {
+    "overdue_low_risk_seniors": 37
+  }
+]
+```
 
 ## H05 — PASS
 
