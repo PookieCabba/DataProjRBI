@@ -78,7 +78,12 @@ SCHEMA_REMINDER = (
     "the list itself. Its row count is already the total, so do not count again.\n"
     "- Use LIMIT only if the user asks for a number of rows.\n"
     "- \"Overdue\" means past the normal time limit in the rule. Leave extra time that the Directions "
-    "allow after it (a grace period or a transition date) out of the SQL, and mention it in \"assumptions\"."
+    "allow after it (a grace period or a transition date) out of the SQL, and mention it in \"assumptions\". "
+    "Only if the user asks about the extra time itself, count it from the end of the normal limit.\n"
+    "- Never assume a time limit. If the rule depends on another one that you have not seen (for example "
+    "it only says \"after the due date\"), ask the notebook for that limit before you run SQL.\n"
+    "- A column proves only what its description says. LAST_KYC_UPDATE_DATE shows KYC updates, not any "
+    "other kind of check, review, approval or report. Never use one date in place of another."
 )
 
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
@@ -88,6 +93,12 @@ _SQL_INTERVAL_RE = re.compile(r"'\s*[+-]?(\d+)\s+(day|month|year)s?\s*'", re.IGN
 # Two time spans in one date(), such as date('now', '-10 years', '-1 year').
 _STACKED_INTERVAL_RE = re.compile(
     rf"{_SQL_INTERVAL_RE.pattern}\s*,\s*{_SQL_INTERVAL_RE.pattern}", re.IGNORECASE
+)
+# "Paragraph 42(2)" in a rule text is a paragraph number, not a time limit.
+_PARA_MENTION_RE = re.compile(r"\bpara(?:graph)?s?\.?\s*\d+(?:\([^)]*\))*", re.IGNORECASE)
+_ASKS_EXTRA_TIME_RE = re.compile(
+    r"\b(?:extra|additional|more|extended|grace|transition)\s+(?:time|period|year|month|day)s?\b",
+    re.IGNORECASE,
 )
 # The same span in a larger unit: 24 months is 2 years, and 60 days is 2 months.
 _LARGER_UNITS = {"day": (7, 30, 365), "month": (12,), "year": ()}
@@ -245,14 +256,22 @@ def _unstated_limits(run: _Run, sql: str) -> list[str]:
     """Return the time spans in the SQL that neither the rule, the question nor the glossary states.
 
     A single day, month or year is always fine, because texts often say "a year" or "annual".
+    So is 18, the age of an adult. A limit plus extra time is fine only if the user asks about extra time.
     """
-    texts = [run.question, *(_CITE_TAG_RE.sub("", text) for text in run.notebook_texts)]
-    words = set(re.findall(r"[a-z]+", " ".join(texts).lower()))
-    known = _numbers(" ".join([*texts, load_glossary()]))
+    rules = (_PARA_MENTION_RE.sub("", _CITE_TAG_RE.sub("", text)) for text in run.notebook_texts)
+    stated = " ".join([run.question, *rules])
+    words = set(re.findall(r"[a-z]+", stated.lower()))
+    known = _numbers(stated) | {"1", "18"}
+    known |= {number for number, _ in _SQL_INTERVAL_RE.findall(load_glossary())}
     known |= {str(n) for n, word in enumerate(_NUMBER_WORDS, start=1) if word in words}
-    known.add("1")
 
-    unstated = [" + ".join((f"{a} {b}s", f"{c} {d}s")) for a, b, c, d in _STACKED_INTERVAL_RE.findall(sql)]
+    unstated: list[str] = []
+    if _ASKS_EXTRA_TIME_RE.search(run.question):
+        whole = [int(number) for number in known if number.isdigit()]
+        known |= {str(a + b) for a in whole for b in whole if a != b}
+    else:
+        stacked = _STACKED_INTERVAL_RE.findall(sql)
+        unstated = [f"{a} {b}s + {c} {d}s" for a, b, c, d in stacked]
     for number, unit in _SQL_INTERVAL_RE.findall(sql):
         sizes = (1, *_LARGER_UNITS[unit.lower()])
         if not any(int(number) % size == 0 and str(int(number) // size) in known for size in sizes):
@@ -276,7 +295,8 @@ def _run_sql(run: _Run, action: dict[str, Any]) -> str:
     if unstated:
         return (
             f"Not run: the rule does not state the time limit {', '.join(unstated)} in this SQL. Use the "
-            "normal limit exactly as the rule states it, and do not add a grace period or other extra time."
+            "normal limit exactly as the rule states it, and do not add a grace period or other extra time. "
+            "If you have not seen the normal limit yet, ask the notebook for it."
         )
 
     run.sql_runs += 1

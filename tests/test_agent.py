@@ -246,6 +246,29 @@ def test_time_limit_that_the_rule_does_not_state_is_never_run(script: Any) -> No
     assert "'-120 months'" in res.sql
 
 
+def test_paragraph_and_glossary_numbers_are_not_time_limits(script: Any) -> None:
+    reply = "Under Paragraph 42(2), update KYC within one year of its falling due [1]."
+    sql = "SELECT COUNT(*) AS n FROM customer WHERE LAST_KYC_UPDATE_DATE <= date('now', '-2 years')"
+    guess = {"action": "run_sql", "sql": sql}
+    done = _finish(rules=[RULE], missing_data=["The normal time limit."])
+    script(ASK, SCHEMA, guess, done, reply=reply)
+    res = run_agent("Who is past the due date?", True, _config())
+    assert "does not state the time limit 2 years" in res.steps[2]["outcome"]
+    assert "ask the notebook for it" in res.steps[2]["outcome"]
+    assert (res.sql, res.coverage) == (None, "partial")
+
+
+@pytest.mark.parametrize("latest", ["'-11 years'", "'-10 years', '-1 year'"])
+def test_extra_time_may_be_added_only_when_the_user_asks_about_it(script: Any, latest: str) -> None:
+    reply = "Every 10 years, plus one year after falling due [1]."
+    sql = f"SELECT COUNT(*) AS n FROM customer WHERE LAST_KYC_UPDATE_DATE > date('now', {latest})"
+    query = {"action": "run_sql", "sql": sql}
+    done = _finish(rules=[RULE], data_answer="The table shows it.", missing_data=["None checked."])
+    for question, status in (("Who is still within the extra time?", "ok"), ("Who is overdue?", "sent_back")):
+        script(ASK, SCHEMA, query, done, reply=reply)
+        assert run_agent(question, True, _config()).steps[2]["status"] == status
+
+
 def test_only_data_questions_accept_a_general_rule(script: Any) -> None:
     seen = script(ASK, SCHEMA, COUNT, _finish(rules=[RULE], data_answer="1000 customers."))
     run_agent("Q", True, _config())
