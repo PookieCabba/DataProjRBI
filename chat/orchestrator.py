@@ -17,7 +17,7 @@ from chat.hybrid import run_hybrid
 from chat.router import route_question
 from chat.state import DataSessionState, build_data_state
 from chat.wiki_answerer import get_rules_answer
-from config import Config, load_config
+from config import NOTEBOOK_MODES, Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
 from pipeline.charts import build_figure, suggest_chart
@@ -797,7 +797,7 @@ def handle(
                 cov == "full"
                 and citations
                 and not rag_res.get("unverified_citations")
-                and cfg.rules_mode not in ("notebook", "notebook_agent")  # Keep NotebookLM's answers out of the wiki.
+                and cfg.rules_mode not in NOTEBOOK_MODES  # Keep NotebookLM's answers out of the wiki.
             ):
                 sessions.add_savable_answer(
                     cleaned_sid,

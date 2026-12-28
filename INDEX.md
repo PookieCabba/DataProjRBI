@@ -48,6 +48,7 @@ Multi-turn chat router, session state, context builder, and orchestrator.
 - `chat/hybrid.py` - Hybrid ('both' route) pipeline combining RBI KYC rule extraction with NL2SQL execution.
 - `chat/notebook_answerer.py` - NotebookLM-backed rules answerer, called through its command-line tool or its MCP server.
 - `chat/notebook_mcp_bridge.py` - Ask NotebookLM one question through its MCP server and print the reply as JSON.
+- `chat/notebook_orchestrator.py` - Python orchestrator (RULES_MODE=notebook_orchestrator): fixed steps, two small AI agents.
 - `chat/orchestrator.py` - Chat orchestrator dispatching routed questions to RAG, NL2SQL, or fixed replies.
 - `chat/router.py` - Intent router for dispatching user messages to rules, data, both, smalltalk, or out_of_scope.
 - `chat/sessions.py` - Thread-safe in-memory session store for chat history, compact context, and data state.
@@ -107,7 +108,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/run_hybrid_eval.py` - Evaluate the hybrid ('both' route) pipeline against eval/hybrid_questions.json.
 - `eval/run_retrieval_eval.py` - Retrieval ablation evaluation at k=8 with SUB-CLAUSE and TOP metrics (zero LLM calls).
 - `eval/run_router_eval.py` - Evaluate chat.router accuracy per route on eval/router_questions.json.
-- `eval/run_rules_compare.py` - Compare RULES_MODE=rag, wiki, wiki_rag, notebook and notebook_agent on eval/rag_questions.json.
+- `eval/run_rules_compare.py` - Compare the RULES_MODE values (rag, wiki, notebook and others) on eval/rag_questions.json.
 - `eval/stress/*.csv` - Generated stress-test CSV reports (18 files)
 - `eval/stress/run_stress.py` - Stress test runner replaying scripted conversations through chat.orchestrator.handle.
 - `eval/verify_db.py` - Verification script for the database layer (Step 2).
@@ -137,7 +138,7 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/components/agent-steps/agent-steps.html` - Template for the list of steps the agent took.
 - `frontend/src/app/components/agent-steps/agent-steps.scss` - Styles for the list of steps the agent took.
 - `frontend/src/app/components/agent-steps/agent-steps.spec.ts` - Angular unit test spec file for AgentStepsComponent.
-- `frontend/src/app/components/agent-steps/agent-steps.ts` - Panel that shows each step the NotebookLM agent took to reach its answer.
+- `frontend/src/app/components/agent-steps/agent-steps.ts` - Panel that shows each step the NotebookLM agents took to reach the answer.
 - `frontend/src/app/components/answer-panel/answer-panel.html` - Template for rendering the answer text and metadata panel.
 - `frontend/src/app/components/answer-panel/answer-panel.scss` - Styles for the answer panel component.
 - `frontend/src/app/components/answer-panel/answer-panel.ts` - Component displaying plain-English answers, errors, and source citations.
@@ -269,6 +270,7 @@ Pytest unit and integration test suite.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_notebook_answerer.py` - Tests for RULES_MODE=notebook: the NotebookLM call, quote matching, and the compare run.
+- `tests/test_notebook_orchestrator.py` - Tests for RULES_MODE=notebook_orchestrator: the fixed order of steps and the two agents.
 - `tests/test_rag_answerer.py` - Pytest suite for rag.answerer (mocked retrieval and LLM, zero real API calls).
 - `tests/test_rag_chunker.py` - Pytest suite for rag.chunker.
 - `tests/test_rag_extract.py` - Pytest suite for rag.extract.

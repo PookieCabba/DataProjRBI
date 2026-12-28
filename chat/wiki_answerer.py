@@ -831,6 +831,11 @@ def get_rules_answer(
 
         return agent_rules_answer(question, config=cfg)
 
+    if mode == "notebook_orchestrator":
+        from chat.notebook_orchestrator import orchestrator_rules_answer  # Same reason as above.
+
+        return orchestrator_rules_answer(question, config=cfg)
+
     if mode == "wiki":
         return active_wiki(
             question,

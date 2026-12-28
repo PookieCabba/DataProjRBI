@@ -46,6 +46,8 @@ export interface AgentStep {
   input: string;
   outcome: string;
   status: 'ok' | 'sent_back';
+  // Who did the step, when several agents worked together.
+  agent?: string;
 }
 
 export interface ChatResponse {

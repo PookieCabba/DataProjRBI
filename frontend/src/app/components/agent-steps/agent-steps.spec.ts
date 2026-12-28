@@ -36,6 +36,18 @@ describe('AgentStepsComponent', () => {
     expect(steps[3].textContent).not.toContain('Done.');
   });
 
+  it('names the agent that did each step', () => {
+    const el = render([
+      { action: 'pick_rules', input: '', outcome: '- Para 42(1): x', status: 'ok', agent: 'Rules agent' },
+      { action: 'no_sql', input: '', outcome: 'No review date.', status: 'ok', agent: 'Data agent' },
+    ]);
+    const steps = Array.from(el.querySelectorAll('.step'));
+    expect(steps[0].textContent).toContain('1. Chose the rules that apply');
+    expect(steps[0].querySelector('.step-agent')?.textContent).toBe('Rules agent');
+    expect(steps[1].textContent).toContain('Found that the table cannot check this');
+    expect(steps[1].textContent).toContain('No review date.');
+  });
+
   it('shows unknown actions instead of hiding them', () => {
     const el = render([
       { action: 'unreadable', input: '', outcome: 'Refused: x', status: 'sent_back' },

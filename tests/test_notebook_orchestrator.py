@@ -1,0 +1,220 @@
+"""Tests for RULES_MODE=notebook_orchestrator: the fixed order of steps and the two agents."""
+
+from collections.abc import Callable
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from chat import agent, notebook_answerer, notebook_orchestrator, orchestrator
+from chat.hybrid import run_hybrid
+from chat.notebook_answerer import NOT_FOUND_SENTENCE, NotebookError
+from chat.notebook_orchestrator import (
+    ANSWER_PROMPT,
+    DATA_AGENT_PROMPT,
+    RULES_AGENT_PROMPT,
+    orchestrator_rules_answer,
+    run_orchestrator,
+)
+from chat.wiki_answerer import get_rules_answer
+from config import Config
+
+QUOTES = {
+    "[1]": (
+        "However, the bank shall carry out periodic updation at least once in every two years for high-risk "
+        "customers, once in every eight years for medium risk customers and once in every 10 years for "
+        "low-risk customers from the date of opening of the account / last KYC updation."
+    ),
+    "[2]": (
+        "Notwithstanding the provisions given above, in respect of an individual customer who is categorised "
+        "as low-risk, the bank shall allow all transactions and ensure the updation of KYC within one year of "
+        "its falling due for KYC or up to June 30, 2026, whichever is later."
+    ),
+}
+NORMAL = "Update KYC every two years for high-risk and every 10 years for low-risk customers [1]."
+EXTRA = "Low-risk individuals may update KYC within one year of its falling due [2]."
+RULE = {"para_path": "42(1)", "statement": "KYC is updated every 10 years for low-risk customers."}
+EXTRA_RULE = {"para_path": "42(2)", "statement": "One year of extra time after the due date."}
+ASK = {"question": "How often must a bank update KYC?"}
+
+
+def _config() -> Config:
+    return Config(
+        gemini_api_key="test-key",
+        llm_provider="gemini",
+        llm_model="gemini-test",
+        db_path=Path("data/nl2sql.db"),
+        max_rows=100,
+        query_timeout_seconds=10,
+        cache_enabled=False,
+        rules_mode="notebook_orchestrator",
+        notebook_id="nb-123",
+    )
+
+
+def _count(where: str) -> dict[str, Any]:
+    return {"sql": f"SELECT COUNT(*) AS n FROM customer WHERE {where}", "assumptions": ["a"], "missing_data": []}
+
+
+OVERDUE = _count("RISK_CATEGORY = 'L' AND LAST_KYC_UPDATE_DATE <= date('now', '-10 years')")
+
+
+@pytest.fixture
+def play(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[tuple[str, str]]]:
+    """Play back replies for each agent and the notebook, and record every call in order."""
+
+    def install(
+        rules: list[Any] = (), data: list[Any] = (), answers: list[Any] = (), notebook: list[str] = ()
+    ) -> list[tuple[str, str]]:
+        queues = {
+            RULES_AGENT_PROMPT: ("rules", list(rules)),
+            DATA_AGENT_PROMPT: ("data", list(data)),
+            ANSWER_PROMPT: ("answer", list(answers)),
+        }
+        notes = list(notebook)
+        calls: list[tuple[str, str]] = []
+
+        def fake_generate(system_prompt: str, user_prompt: str, **kwargs: Any) -> str:
+            name, queue = queues[system_prompt]
+            calls.append((name, user_prompt))
+            return json.dumps(queue.pop(0))
+
+        def fake_ask(prompt: str, config: Config) -> str:
+            calls.append(("notebook", prompt))
+            text = notes.pop(0)
+            refs = [
+                {"citation_number": int(mark[1]), "cited_text": quote}
+                for mark, quote in QUOTES.items()
+                if mark in text
+            ]
+            return json.dumps({"answer": text, "references": refs})
+
+        monkeypatch.setattr(agent, "generate", fake_generate)
+        monkeypatch.setattr(notebook_answerer, "ask_notebook_mcp", fake_ask)
+        return calls
+
+    return install
+
+
+def _names(calls: list[tuple[str, str]]) -> list[str]:
+    return [name for name, _ in calls]
+
+
+def test_rule_comes_first_then_sql_then_the_explanation(play: Any) -> None:
+    calls = play([ASK, {"rules": [RULE]}], [OVERDUE], [{"data_answer": "Low-risk customers are overdue."}], [NORMAL])
+    res = run_hybrid("How many low-risk customers are overdue?", config=_config())
+    assert _names(calls) == ["rules", "notebook", "rules", "data", "answer"]
+    assert "every 10 years" in calls[3][1]  # The data agent gets the rule.
+    assert (res.coverage, res.reason, res.error) == ("full", "ok", None)
+    assert [c["para_path"] for c in res.citations] == ["42(1)"]
+    assert len(res.dataframe) == 1
+    assert [(s["agent"], s["action"]) for s in res.steps] == [
+        ("Rules agent", "ask_notebook"),
+        ("Rules agent", "pick_rules"),
+        ("Orchestrator", "get_schema"),
+        ("Data agent", "run_sql"),
+        ("Data agent", "finish"),
+    ]
+
+
+def test_rules_question_shows_the_notebook_answer_without_the_ai_model(play: Any) -> None:
+    calls = play(notebook=[NORMAL])
+    res = get_rules_answer("How often is KYC updated?", config=_config())
+    assert _names(calls) == ["notebook"]
+    assert calls[0][1] == notebook_answerer.NOTEBOOK_PROMPT_TEMPLATE.replace(
+        "{question}", "How often is KYC updated?"
+    )
+    assert (res["coverage"], res["supported"]) == ("full", True)
+    assert [c["para_path"] for c in res["citations"]] == ["42(1)"]
+    assert "[Para 42(1), p. 42]" in res["answer"]
+
+
+def test_unknown_limit_sends_the_question_back_to_the_rules_agent(play: Any) -> None:
+    guess = _count("LAST_KYC_UPDATE_DATE <= date('now', '-1 year') AND LAST_KYC_UPDATE_DATE > date('now', '-2 years')")
+    right = _count("LAST_KYC_UPDATE_DATE <= date('now', '-10 years') AND LAST_KYC_UPDATE_DATE > date('now', '-11 years')")
+    calls = play(
+        [ASK, {"rules": [EXTRA_RULE]}, ASK, {"rules": [RULE, EXTRA_RULE]}],
+        [guess, right],
+        [{"data_answer": "They are within the extra time."}],
+        [EXTRA, NORMAL],
+    )
+    res = run_orchestrator("Which low-risk customers are still in the extra time?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "data", "rules", "notebook", "rules", "data", "answer"]
+    assert "does not state the time limit 2 years" in calls[4][1]
+    assert "'-11 years'" in res.sql
+    assert [c["para_path"] for c in res.citations] == ["42(1)", "42(2)"]
+    assert [s["status"] for s in res.steps].count("sent_back") == 1
+
+
+def test_table_that_cannot_check_the_rule_gives_no_numbers(play: Any) -> None:
+    calls = play([ASK, {"rules": [RULE]}], [{"sql": None, "missing_data": ["No review date."]}], [], [NORMAL])
+    res = run_orchestrator("Do we review often enough?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "data"]
+    assert (res.sql, res.coverage, res.missing_data) == (None, "partial", ["No review date."])
+    assert res.steps[-1]["action"] == "no_sql"
+
+
+def test_no_rule_means_no_sql(play: Any) -> None:
+    calls = play([ASK, {"rules": []}, ASK], notebook=[NOT_FOUND_SENTENCE, NOT_FOUND_SENTENCE])
+    res = run_orchestrator("How many customers have a credit score below 600?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "rules", "notebook"]
+    assert (res.coverage, res.reason, res.sql) == ("none", "rule_not_found", None)
+    assert "credit score" in res.missing_data[0]
+
+
+def test_unsafe_sql_is_corrected_and_repeated_guesses_are_never_run(play: Any) -> None:
+    good = [{"data_answer": "Done."}]
+    play([ASK, {"rules": [RULE]}], [{"sql": "DELETE FROM customer"}, OVERDUE], good, [NORMAL])
+    res = run_orchestrator("Who is overdue?", True, _config())
+    assert [s["status"] for s in res.steps] == ["ok", "ok", "ok", "sent_back", "ok", "ok"]
+    assert res.coverage == "full"
+
+    guess = _count("LAST_KYC_UPDATE_DATE <= date('now', '-5 years')")
+    play([ASK, {"rules": [RULE]}, {"rules": [RULE]}] + [{"rules": [RULE]}] * 3, [guess] * 4, [], [NORMAL])
+    res = run_orchestrator("Who is overdue?", True, _config())
+    assert (res.sql, res.coverage) == (None, "partial")
+    assert "No SQL passed the checks" in res.missing_data[0]
+
+
+def test_invented_numbers_are_never_shown(play: Any) -> None:
+    wrong = {"data_answer": "987654 customers are overdue."}
+    play([ASK, {"rules": [RULE]}], [OVERDUE], [wrong, wrong], [NORMAL])
+    res = run_orchestrator("How many are overdue?", True, _config())
+    assert "987654" not in res.answer
+    assert "Its result is in the table" in res.answer
+
+
+def test_customer_names_never_reach_the_notebook(play: Any) -> None:
+    calls = play([ASK, {"rules": [RULE]}], notebook=[NORMAL])
+    res = orchestrator_rules_answer("How often must UC000001 update KYC?", _config())
+    assert res["coverage"] == "full"
+    sent = [prompt for name, prompt in calls if name == "notebook"]
+    assert len(sent) == 1 and "UC000001" not in sent[0]
+
+
+@pytest.mark.parametrize("needs_data", [True, False])
+def test_failures_are_error_answers(play: Any, monkeypatch: pytest.MonkeyPatch, needs_data: bool) -> None:
+    play([ASK])
+
+    def fail(prompt: str, config: Config) -> str:
+        raise NotebookError("rate_limited", "RATE_LIMITED: daily limit")
+
+    monkeypatch.setattr(notebook_answerer, "ask_notebook_mcp", fail)
+    res = run_orchestrator("Q", needs_data, _config())
+    assert (res.coverage, res.reason) == ("error", "rate_limited")
+
+    play([{"rules": "x"}] * notebook_orchestrator.MAX_RULE_TURNS)
+    if needs_data:
+        assert run_orchestrator("Q", True, _config()).coverage in ("none", "error")
+
+
+def test_chat_shows_who_did_each_step(play: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    play(notebook=[NORMAL])
+    monkeypatch.setattr(
+        orchestrator, "route_question", lambda *a, **k: {"route": "rules", "standalone_question": "Q"}
+    )
+    res = orchestrator.handle("orchestrator-rules", "Q", config=_config())
+    assert res.coverage == "full"
+    assert res.to_dict()["steps"][0]["agent"] == "Orchestrator"
+    assert res.can_save_to_wiki is False

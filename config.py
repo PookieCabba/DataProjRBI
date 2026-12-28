@@ -6,6 +6,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# Modes that send rules questions to NotebookLM.
+NOTEBOOK_MODES = ("notebook", "notebook_agent", "notebook_orchestrator")
+
 
 @dataclass(frozen=True)
 class Config:
@@ -106,14 +109,14 @@ def load_config(env_path: str | Path | None = None) -> Config:
     cache_enabled_raw = os.getenv("CACHE_ENABLED", "true").strip().lower()
     glossary_enabled_raw = os.getenv("GLOSSARY_ENABLED", "true").strip().lower()
     rules_mode = os.getenv("RULES_MODE", "wiki_rag").strip().lower() or "wiki_rag"
-    if rules_mode not in ("rag", "wiki", "wiki_rag", "notebook", "notebook_agent"):
+    if rules_mode not in ("rag", "wiki", "wiki_rag", *NOTEBOOK_MODES):
         raise ValueError(
             "Environment variable RULES_MODE must be 'rag', 'wiki', 'wiki_rag', "
-            "'notebook', or 'notebook_agent', "
+            "'notebook', 'notebook_agent', or 'notebook_orchestrator', "
             f"got {rules_mode!r}."
         )
     notebook_id = os.getenv("NOTEBOOK_ID", "").strip()
-    if rules_mode in ("notebook", "notebook_agent") and not notebook_id:
+    if rules_mode in NOTEBOOK_MODES and not notebook_id:
         raise ValueError(f"RULES_MODE={rules_mode} needs NOTEBOOK_ID in .env.")
     wiki_top_k_raw = os.getenv("WIKI_TOP_K", "3").strip() or "3"
     wiki_use_answers_raw = os.getenv("WIKI_USE_ANSWERS", "true").strip().lower()

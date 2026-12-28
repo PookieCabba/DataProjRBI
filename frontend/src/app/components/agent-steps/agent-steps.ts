@@ -1,4 +1,4 @@
-// Panel that shows each step the NotebookLM agent took to reach its answer.
+// Panel that shows each step the NotebookLM agents took to reach the answer.
 import { Component, computed, input } from '@angular/core';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
@@ -9,6 +9,8 @@ const STEP_LABELS: Record<string, { title: string; icon: string }> = {
   ask_notebook: { title: 'Asked NotebookLM about the rule', icon: 'menu_book' },
   get_schema: { title: 'Read the table columns and glossary', icon: 'table_chart' },
   run_sql: { title: 'Ran SQL on the customer table', icon: 'code' },
+  pick_rules: { title: 'Chose the rules that apply', icon: 'rule' },
+  no_sql: { title: 'Found that the table cannot check this', icon: 'block' },
   finish: { title: 'Wrote the final answer', icon: 'flag' },
 };
 

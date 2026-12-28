@@ -373,19 +373,22 @@ def test_closing_offers_are_removed_but_bullets_stay() -> None:
     assert text == "Rule.\n\n- I can also be a bullet"
 
 
-def test_config_accepts_the_mode_and_needs_a_notebook_id(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("mode", ["notebook_agent", "notebook_orchestrator"])
+def test_config_accepts_the_mode_and_needs_a_notebook_id(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
     for name, value in {
         "LLM_PROVIDER": "gemini",
         "LLM_MODEL": "gemini-test",
         "GEMINI_API_KEY": "dummy",
-        "RULES_MODE": "notebook_agent",
+        "RULES_MODE": mode,
         "NOTEBOOK_ID": "",
     }.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match="NOTEBOOK_ID"):
         load_config(env_path=Path("/nonexistent/.env"))
     monkeypatch.setenv("NOTEBOOK_ID", "nb-123")
-    assert load_config(env_path=Path("/nonexistent/.env")).rules_mode == "notebook_agent"
+    assert load_config(env_path=Path("/nonexistent/.env")).rules_mode == mode
 
 
 def test_compare_run_scores_the_agent_and_reuses_saved_replies(

@@ -454,6 +454,10 @@ def run_hybrid(
         from chat.agent import run_agent  # Imported here because the agent uses this module.
 
         return run_agent(standalone_question, needs_data=True, config=cfg, chunks_path=chunks_path)
+    if cfg.rules_mode == "notebook_orchestrator":
+        from chat.notebook_orchestrator import run_orchestrator  # Same reason as above.
+
+        return run_orchestrator(standalone_question, needs_data=True, config=cfg, chunks_path=chunks_path)
 
     schema_no_samples = strip_schema_samples(get_schema_text(cfg.db_path))
 

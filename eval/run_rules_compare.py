@@ -1,4 +1,4 @@
-"""Compare RULES_MODE=rag, wiki, wiki_rag, notebook and notebook_agent on eval/rag_questions.json.
+"""Compare the RULES_MODE values (rag, wiki, notebook and others) on eval/rag_questions.json.
 
 Usage:
     venv/bin/python eval/run_rules_compare.py --modes rag,wiki --limit 5 --budget 10
@@ -30,7 +30,7 @@ import chat.agent as agent_mod
 import chat.notebook_answerer as notebook_answerer_mod
 import chat.wiki_answerer as wiki_answerer_mod
 from chat.wiki_answerer import get_rules_answer
-from config import Config, load_config
+from config import NOTEBOOK_MODES, Config, load_config
 from eval.run_bank_eval import BudgetExhaustedError, CacheMissInRescoreError, DiskLLMCache
 import llm.client as llm_client_mod
 import rag.answerer as rag_answerer_mod
@@ -39,7 +39,7 @@ DEFAULT_QUESTIONS_PATH = ROOT / "eval" / "rag_questions.json"
 DEFAULT_REPORT_PATH = ROOT / "eval" / "rules_compare_report.md"
 DEFAULT_CSV_PATH = ROOT / "eval" / "rules_compare.csv"
 DEFAULT_CHUNKS_PATH = ROOT / "data" / "circular" / "chunks.jsonl"
-VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag", "notebook", "notebook_agent")
+VALID_MODES: tuple[str, ...] = ("rag", "wiki", "wiki_rag", *NOTEBOOK_MODES)
 STOP_REASONS: frozenset[str] = frozenset({"rate_limited", "config_error"})
 
 _PARA_PREFIX_RE = re.compile(r"^(?:paragraphs?|paras?)\.?\s+", re.IGNORECASE)
@@ -414,7 +414,7 @@ def render_summary_table(summaries: list[dict[str, Any]]) -> str:
             else "N/A"
         )
         # NotebookLM does not report its token use.
-        tokens_str = "n/a" if s["mode"] == "notebook" else f"{s['avg_prompt_tokens']:.1f}"
+        tokens_str = "n/a" if s["mode"] in ("notebook", "notebook_orchestrator") else f"{s['avg_prompt_tokens']:.1f}"
         lines.append(
             f"| `{s['mode']}` | {s['evaluated']} | {_fmt_pct(s['avg_recall'])} | "
             f"{_fmt_pct(s['avg_precision'])} | {unans_str} | "
