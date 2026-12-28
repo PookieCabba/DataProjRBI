@@ -52,9 +52,15 @@ def _finish(**fields: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def script(monkeypatch: pytest.MonkeyPatch) -> Callable[..., dict[str, list[str]]]:
-    """Play back model replies and one NotebookLM reply, and record what each was sent."""
+    """Play back model replies and NotebookLM replies, and record what each was sent.
 
-    def install(*actions: Any, reply: str = "Credits are capped at One Lakh [1].") -> dict[str, list[str]]:
+    The last NotebookLM reply repeats when the agent asks more often than there are replies.
+    """
+
+    def install(
+        *actions: Any, reply: str | list[str] = "Credits are capped at One Lakh [1]."
+    ) -> dict[str, list[str]]:
+        replies = [reply] if isinstance(reply, str) else list(reply)
         seen: dict[str, list[str]] = {"model": [], "notebook": []}
         queue = [a if isinstance(a, str) else json.dumps(a) for a in actions]
 
@@ -64,8 +70,9 @@ def script(monkeypatch: pytest.MonkeyPatch) -> Callable[..., dict[str, list[str]
 
         def fake_ask(prompt: str, config: Config) -> str:
             seen["notebook"].append(prompt)
-            refs = [{"citation_number": 1, "cited_text": SMALL_ACCOUNT_QUOTE}] if "[1]" in reply else []
-            return json.dumps({"answer": reply, "references": refs})
+            text = replies.pop(0) if len(replies) > 1 else replies[0]
+            refs = [{"citation_number": 1, "cited_text": SMALL_ACCOUNT_QUOTE}] if "[1]" in text else []
+            return json.dumps({"answer": text, "references": refs})
 
         monkeypatch.setattr(agent, "generate", fake_generate)
         monkeypatch.setattr(llm_client, "generate", fake_generate)  # The compare run wraps this one.
@@ -174,11 +181,40 @@ def test_customer_details_never_reach_the_notebook(script: Any) -> None:
 
 
 def test_missing_column_is_reported_without_sql(script: Any) -> None:
-    script(ASK, SCHEMA, _finish(), _finish(missing_data=["No credit score column."]), reply=NOT_FOUND_SENTENCE)
+    script(
+        ASK, ASK, SCHEMA, _finish(), _finish(missing_data=["No credit score column."]), reply=NOT_FOUND_SENTENCE
+    )
     res = run_agent("How many customers have a low credit score?", True, _config())
-    assert "what the table lacks" in res.steps[2]["outcome"]
+    assert "what the table lacks" in res.steps[3]["outcome"]
     assert (res.coverage, res.sql, res.missing_data) == ("none", None, ["No credit score column."])
     assert "No credit score column." in res.answer
+
+
+def test_data_question_without_a_rule_must_ask_once_more(script: Any) -> None:
+    seen = script(
+        ASK,
+        _finish(missing_data=["No rule."]),
+        ASK,
+        SCHEMA,
+        COUNT,
+        _finish(rules=[RULE], data_answer="1000 customers."),
+        reply=[NOT_FOUND_SENTENCE, "Credits are capped at One Lakh [1]."],
+    )
+    res = run_agent("How many customers?", True, _config())
+    assert "Ask the notebook once more" in res.steps[0]["outcome"]
+    assert "no RBI rule was found yet" in res.steps[1]["outcome"]
+    assert len(seen["notebook"]) == 2
+    assert res.coverage == "full"
+
+
+def test_only_data_questions_get_the_rule_question_tip(script: Any) -> None:
+    seen = script(ASK, _finish(answer=NOT_FOUND_SENTENCE), reply=NOT_FOUND_SENTENCE)
+    agent_rules_answer("Q", config=_config())
+    assert len(seen["notebook"]) == 1
+    assert not any(agent.RULE_QUESTION_TIP in p or agent.ASK_AGAIN in p for p in seen["model"])
+    seen = script(ASK, SCHEMA, COUNT, _finish(rules=[RULE], data_answer="1000 customers."))
+    run_agent("Q", True, _config())
+    assert all(agent.RULE_QUESTION_TIP in p for p in seen["model"])
 
 
 def test_rule_that_the_table_cannot_check_is_partial(script: Any) -> None:

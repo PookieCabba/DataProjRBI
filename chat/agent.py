@@ -56,6 +56,18 @@ MAX_SQL_RUNS = 3
 PREVIEW_ROWS = 10
 STEP_TEXT_CHARS = 300
 
+# Shown for rules-and-data questions only, so rules-only prompts stay exactly the same.
+RULE_QUESTION_TIP = (
+    "Tip for ask_notebook: ask what the bank must do or must not exceed, not who breaks the rule. "
+    "Words such as \"overdue\", \"late\" or \"non-compliant\", and customer groups or places from our "
+    "table, are often not in the Directions, so leave them out. For example, to find accounts over a "
+    "limit, ask \"What limits apply to a small account?\"."
+)
+ASK_AGAIN = (
+    "Ask the notebook once more, in simpler and more general words, "
+    "about what the bank must do. If it still finds nothing, finish."
+)
+
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _CUSTOMER_ID_RE = re.compile(r"\bUC\d{4,}\b|\b\d{10}\b", re.IGNORECASE)
@@ -155,6 +167,11 @@ def _names_a_customer(question: str, config: Config) -> bool:
         return conn.execute(query, {"question": question}).first() is not None
 
 
+def _may_ask_again(run: _Run) -> bool:
+    """Return True if a data question still has no rule and one more ask is allowed."""
+    return run.needs_data and not run.paras and run.notebook_asks < MAX_NOTEBOOK_ASKS
+
+
 def _ask_notebook(run: _Run, action: dict[str, Any]) -> str:
     """Ask NotebookLM about the rules, without letting customer data leave the project."""
     question = _text(action, "question")
@@ -179,7 +196,8 @@ def _ask_notebook(run: _Run, action: dict[str, Any]) -> str:
     for para in reply["chunks_used"]:
         run.paras.setdefault(str(para["para_path"]), para)
     if not run.paras:
-        return f"{reply['answer']}\nNo paragraph of the Directions supports an answer."
+        advice = f"\n{ASK_AGAIN}" if _may_ask_again(run) else ""
+        return f"{reply['answer']}\nNo paragraph of the Directions supports an answer.{advice}"
     listed = ", ".join(f"{p['para_path']} (p. {p['pages']})" for p in run.paras.values())
     return f"{reply['answer']}\nParagraphs you may cite: {listed}"
 
@@ -235,6 +253,8 @@ def _check_finish(run: _Run, action: dict[str, Any]) -> str | None:
         if run.paras and not _cited_paras(run, _text(action, "answer")):
             return "Refused: \"answer\" needs the notebook's [Para X, p. N] tags, copied exactly."
         return None
+    if _may_ask_again(run):
+        return f"Refused: no RBI rule was found yet. {ASK_AGAIN}"
     if not run.schema_seen:
         return "Refused: read the schema with get_schema before you finish."
     if run.paras and not _valid_rules(run, action):
@@ -388,7 +408,7 @@ def _error_result(run: _Run, reason: str) -> HybridResult:
 
 
 def _build_user_prompt(run: _Run, steps_left: int) -> str:
-    kind = "rules and customer data" if run.needs_data else "rules only"
+    kind = f"rules and customer data\n{RULE_QUESTION_TIP}" if run.needs_data else "rules only"
     history = "\n\n".join(run.log) or "No actions yet."
     last_call = " This is your last action, so it must be finish." if steps_left == 1 else ""
     return (
