@@ -64,11 +64,21 @@ RULE_QUESTION_TIP = (
     "limit, ask \"What limits apply to a small account?\"."
 )
 ASK_AGAIN = (
-    "Ask the notebook once more, in simpler and more general words, "
-    "about what the bank must do. If it still finds nothing, finish."
+    "Ask the notebook once more about the general rule. Remove every word that describes a customer "
+    "group (for example an age group, gender or area), because SQL can pick out that group later. "
+    "If the notebook still finds nothing, finish."
+)
+SCHEMA_REMINDER = (
+    "Before you choose the next action:\n"
+    "- Find the column that shows whether the rule is met. If there is none, do not run SQL, not even "
+    "to count the customers the rule applies to. Finish, and name what is missing in \"missing_data\".\n"
+    "- The user sees the full table of your last run_sql. For \"which\", \"list\" or \"show\", that must be "
+    "the list itself. Its row count is already the total, so do not count again.\n"
+    "- Use LIMIT only if the user asks for a number of rows."
 )
 
 _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
+_PAGE_NOTE_RE = re.compile(r"\s*\(pp?\.[^)]*\)", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _CUSTOMER_ID_RE = re.compile(r"\bUC\d{4,}\b|\b\d{10}\b", re.IGNORECASE)
 
@@ -186,7 +196,11 @@ def _ask_notebook(run: _Run, action: dict[str, Any]) -> str:
 
     run.notebook_asks += 1
     reply = notebook_answer(
-        question, config=run.config, chunks_path=run.chunks_path, via_mcp=True
+        question,
+        config=run.config,
+        chunks_path=run.chunks_path,
+        via_mcp=True,
+        allow_general_rule=run.needs_data,
     )
     if reply["coverage"] == "error":
         run.notebook_error = str(reply["reason"])
@@ -208,7 +222,8 @@ def _get_schema(run: _Run) -> str:
         return "Refused: this question is about rules only."
     run.schema_seen = True
     schema = strip_schema_samples(get_schema_text(run.config.db_path))
-    return f"{schema}\n\n{load_glossary()}" if run.config.glossary_enabled else schema
+    glossary = f"\n\n{load_glossary()}" if run.config.glossary_enabled else ""
+    return f"{schema}{glossary}\n\n{SCHEMA_REMINDER}"
 
 
 def _run_sql(run: _Run, action: dict[str, Any]) -> str:
@@ -258,7 +273,10 @@ def _check_finish(run: _Run, action: dict[str, Any]) -> str | None:
     if not run.schema_seen:
         return "Refused: read the schema with get_schema before you finish."
     if run.paras and not _valid_rules(run, action):
-        return "Refused: \"rules\" needs at least one rule with a para_path from the notebook's list."
+        return (
+            "Refused: \"rules\" needs at least one rule with a para_path from the notebook's list, "
+            f"written without the page, for example \"{next(iter(run.paras))}\"."
+        )
     if run.sql is None:
         if not _text_list(action, "missing_data"):
             return "Refused: no data was read. Run SQL, or say in \"missing_data\" what the table lacks."
@@ -301,7 +319,8 @@ def _valid_rules(run: _Run, action: dict[str, Any]) -> list[dict[str, Any]]:
     for rule in raw_rules if isinstance(raw_rules, list) else []:
         if not isinstance(rule, dict) or not _text(rule, "statement"):
             continue
-        for para_path, _ in normalize_citation(_text(rule, "para_path")):
+        # The notebook's list shows "38 (p. 40-41)", so the model may copy the page too.
+        for para_path, _ in normalize_citation(_PAGE_NOTE_RE.sub("", _text(rule, "para_path"))):
             if para_path in run.paras:
                 rules.append(
                     {
@@ -458,6 +477,8 @@ def _run_agent(
 
         action = _parse_action(raw)
         name = _text(action, "action") if action else ""
+        if action and not name and "rules" in action and "data_answer" in action:
+            name = action["action"] = "finish"  # Only a final answer has these fields.
         if name == "finish":
             problem = _check_finish(run, action)
             if problem is None or (steps_left == 1 and run.notebook_texts):

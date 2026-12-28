@@ -31,6 +31,11 @@ NOTEBOOK_PROMPT_TEMPLATE = (
     "Do not suggest follow-up topics.\n\n"
     "Question: {question}"
 )
+# Added for questions about our own customers, who may belong to groups the Directions never name.
+GENERAL_RULE_NOTE = (
+    "If the Directions have no separate rule for the kind of customer in the question, "
+    "give the general rule that covers that customer and say that it is the general rule. "
+)
 
 # Only these environment variables reach the external tool, so our API keys never do.
 _PASSED_ENV_VARS: tuple[str, ...] = (
@@ -356,11 +361,15 @@ def notebook_answer(
     config: Config | None = None,
     chunks_path: Path | str = DEFAULT_CHUNKS_PATH,
     via_mcp: bool = False,
+    allow_general_rule: bool = False,
 ) -> dict[str, Any]:
     """Answer a rules question with NotebookLM and tie its quotes to paragraph numbers."""
     _ = (sub_questions, anchor_paras)  # NotebookLM does its own search.
     cfg = config or load_config()
-    prompt = NOTEBOOK_PROMPT_TEMPLATE.replace("{question}", question.strip())
+    template = NOTEBOOK_PROMPT_TEMPLATE
+    if allow_general_rule:
+        template = template.replace("If the Directions do not", GENERAL_RULE_NOTE + "If the Directions do not")
+    prompt = template.replace("{question}", question.strip())
     try:
         ask = ask_notebook_mcp if via_mcp else ask_notebook
         reply = json.loads(ask(prompt, cfg))

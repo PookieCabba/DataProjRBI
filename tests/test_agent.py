@@ -201,10 +201,37 @@ def test_data_question_without_a_rule_must_ask_once_more(script: Any) -> None:
         reply=[NOT_FOUND_SENTENCE, "Credits are capped at One Lakh [1]."],
     )
     res = run_agent("How many customers?", True, _config())
-    assert "Ask the notebook once more" in res.steps[0]["outcome"]
+    assert "Ask the notebook once more" in seen["model"][1]
     assert "no RBI rule was found yet" in res.steps[1]["outcome"]
     assert len(seen["notebook"]) == 2
     assert res.coverage == "full"
+
+
+@pytest.mark.parametrize("para_path", ["28(1) (p. 36)", "Para 28(1) (p. 36)", "28(1), p. 36"])
+def test_rule_copied_with_its_page_is_accepted(script: Any, para_path: str) -> None:
+    rule = {**RULE, "para_path": para_path}
+    script(ASK, SCHEMA, _finish(rules=[rule], assumptions=["a"], missing_data=["No owner records."]))
+    res = run_agent("Check it", True, _config())
+    assert (res.coverage, len(res.steps)) == ("partial", 3)
+    assert [c["para_path"] for c in res.citations] == ["28(1)"]
+
+
+def test_final_answer_without_an_action_name_is_a_finish(script: Any) -> None:
+    script(ASK, SCHEMA, {"rules": [RULE], "data_answer": "", "missing_data": ["No owner records."]})
+    res = run_agent("Check it", True, _config())
+    assert (res.coverage, res.steps[-1]["action"]) == ("partial", "finish")
+
+
+def test_only_data_questions_accept_a_general_rule(script: Any) -> None:
+    seen = script(ASK, SCHEMA, COUNT, _finish(rules=[RULE], data_answer="1000 customers."))
+    run_agent("Q", True, _config())
+    assert notebook_answerer.GENERAL_RULE_NOTE in seen["notebook"][0]
+    assert agent.SCHEMA_REMINDER in seen["model"][2]
+    seen = script(ASK, _finish(answer="One Lakh [Para 28(1), p. 36]."))
+    agent_rules_answer("Q", config=_config())
+    assert seen["notebook"] == [
+        notebook_answerer.NOTEBOOK_PROMPT_TEMPLATE.replace("{question}", ASK["question"])
+    ]
 
 
 def test_only_data_questions_get_the_rule_question_tip(script: Any) -> None:
