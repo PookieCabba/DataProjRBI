@@ -145,6 +145,8 @@ def test_unsafe_sql_is_refused_and_the_model_can_correct_it(script: Any) -> None
     assert res.coverage == "full"
     assert len(res.attempts) == 2
     assert "SQL refused" in res.steps[2]["outcome"]
+    assert [s["status"] for s in res.steps] == ["ok", "ok", "sent_back", "sent_back", "ok", "ok"]
+    assert res.steps[1]["outcome"].endswith("…")
 
 
 def test_steps_out_of_order_are_refused(script: Any) -> None:
@@ -298,6 +300,7 @@ def test_chat_shows_the_agent_steps(script: Any, monkeypatch: pytest.MonkeyPatch
     assert res.route == route
     assert res.coverage == "full"
     assert res.steps[0]["action"] == "ask_notebook"
+    assert set(res.to_dict()["steps"][0]) == {"action", "input", "outcome", "status"}
     assert res.can_save_to_wiki is False
     assert res.row_count == (1 if route == "both" else 0)
 

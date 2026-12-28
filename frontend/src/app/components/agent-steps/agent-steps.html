@@ -1,0 +1,36 @@
+<!-- Template for the list of steps the agent took. -->
+<mat-expansion-panel class="agent-steps">
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      <mat-icon class="panel-icon">account_tree</mat-icon>
+      How the agent worked
+    </mat-panel-title>
+    <mat-panel-description>{{ summary() }}</mat-panel-description>
+  </mat-expansion-panel-header>
+
+  <ol class="step-list">
+    @for (item of items(); track $index) {
+      <li class="step" [class.sent-back]="item.sentBack">
+        <mat-icon class="step-icon" aria-hidden="true">{{ item.icon }}</mat-icon>
+        <div class="step-body">
+          <div class="step-title">
+            {{ $index + 1 }}. {{ item.title }}
+            @if (item.sentBack) {
+              <span class="step-badge">Sent back</span>
+            }
+          </div>
+          @if (item.input) {
+            @if (item.action === 'run_sql') {
+              <pre class="step-sql"><code>{{ item.input }}</code></pre>
+            } @else {
+              <p class="step-question">“{{ item.input }}”</p>
+            }
+          }
+          @if (item.showOutcome) {
+            <p class="step-outcome">{{ item.outcome }}</p>
+          }
+        </div>
+      </li>
+    }
+  </ol>
+</mat-expansion-panel>

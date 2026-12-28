@@ -133,6 +133,10 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/app.scss` - Root application layout styles.
 - `frontend/src/app/app.spec.ts` - Angular unit test spec file.
 - `frontend/src/app/app.ts` - Root Angular application component hosting the chat and analytics workspace.
+- `frontend/src/app/components/agent-steps/agent-steps.html` - Template for the list of steps the agent took.
+- `frontend/src/app/components/agent-steps/agent-steps.scss` - Styles for the list of steps the agent took.
+- `frontend/src/app/components/agent-steps/agent-steps.spec.ts` - Angular unit test spec file for AgentStepsComponent.
+- `frontend/src/app/components/agent-steps/agent-steps.ts` - Panel that shows each step the NotebookLM agent took to reach its answer.
 - `frontend/src/app/components/answer-panel/answer-panel.html` - Template for rendering the answer text and metadata panel.
 - `frontend/src/app/components/answer-panel/answer-panel.scss` - Styles for the answer panel component.
 - `frontend/src/app/components/answer-panel/answer-panel.ts` - Component displaying plain-English answers, errors, and source citations.

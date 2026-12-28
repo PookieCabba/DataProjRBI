@@ -7,6 +7,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 
 import { ChatResponse, Citation, HybridRule } from '../../models/api.models';
+import { AgentStepsComponent } from '../agent-steps/agent-steps';
 import { AnswerPanelComponent } from '../answer-panel/answer-panel';
 import { ChartViewComponent } from '../chart-view/chart-view';
 import { ResultsTableComponent } from '../results-table/results-table';
@@ -24,6 +25,7 @@ const DATA_SECTION_RE = /\*\*Customer Data Result:\*\*\s*([\s\S]*?)(?:\n\n\*\*|$
     MatChipsModule,
     MatExpansionModule,
     MatIconModule,
+    AgentStepsComponent,
     AnswerPanelComponent,
     ChartViewComponent,
     ResultsTableComponent,

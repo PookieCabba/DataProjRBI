@@ -41,6 +41,13 @@ export interface HybridRule {
 
 export type ChatRoute = 'rules' | 'data' | 'both' | 'smalltalk' | 'out_of_scope' | string;
 
+export interface AgentStep {
+  action: string;
+  input: string;
+  outcome: string;
+  status: 'ok' | 'sent_back';
+}
+
 export interface ChatResponse {
   route: ChatRoute;
   standalone_question: string;
@@ -61,6 +68,7 @@ export interface ChatResponse {
   assumptions?: string[];
   missing_data?: string[];
   can_save_to_wiki?: boolean;
+  steps?: AgentStep[];
 }
 
 export interface SaveToWikiResponse {

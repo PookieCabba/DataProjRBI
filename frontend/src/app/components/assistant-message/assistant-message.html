@@ -173,6 +173,10 @@
       </div>
     }
 
+    @if (res.steps?.length) {
+      <app-agent-steps [steps]="res.steps ?? []" />
+    }
+
     @if (res.can_save_to_wiki && sessionId()) {
       <app-save-wiki-button [sessionId]="sessionId()" [question]="res.standalone_question" />
     }

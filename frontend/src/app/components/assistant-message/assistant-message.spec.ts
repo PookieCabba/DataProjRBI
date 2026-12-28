@@ -122,6 +122,19 @@ describe('AssistantMessageComponent (route both)', () => {
     expect(el.querySelector('app-chart-view')).toBeTruthy();
   });
 
+  it('shows the agent steps only when the answer has steps', () => {
+    const fixture = TestBed.createComponent(AssistantMessageComponent);
+    fixture.componentRef.setInput('response', makeBothResponse());
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-agent-steps')).toBeNull();
+
+    const step = { action: 'get_schema', input: '', outcome: 'Table: customer', status: 'ok' as const };
+    fixture.componentRef.setInput('response', makeBothResponse({ steps: [step] }));
+    fixture.detectChanges();
+    expect(el.querySelector('app-agent-steps')).toBeTruthy();
+  });
+
   it('renders fallback text without table or SQL panel when rule is not found (coverage none)', () => {
     const fixture = TestBed.createComponent(AssistantMessageComponent);
     fixture.componentRef.setInput(

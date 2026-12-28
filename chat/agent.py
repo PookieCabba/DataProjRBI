@@ -54,7 +54,9 @@ MAX_STEPS = 7
 MAX_NOTEBOOK_ASKS = 2
 MAX_SQL_RUNS = 3
 PREVIEW_ROWS = 10
-STEP_TEXT_CHARS = 300
+STEP_TEXT_CHARS = 600
+# Outcomes that start like this did not do what the model asked for.
+_SENT_BACK_PREFIXES = ("Refused:", "Not run:", "SQL refused:", "SQL failed:", "The notebook could not")
 
 # Shown for rules-and-data questions only, so rules-only prompts stay exactly the same.
 RULE_QUESTION_TIP = (
@@ -472,7 +474,8 @@ def _record(run: _Run, action: dict[str, Any], outcome: str) -> None:
         {
             "action": name,
             "input": _text(action, "question") or _text(action, "sql"),
-            "outcome": outcome[:STEP_TEXT_CHARS],
+            "outcome": outcome[:STEP_TEXT_CHARS] + ("…" if len(outcome) > STEP_TEXT_CHARS else ""),
+            "status": "sent_back" if outcome.startswith(_SENT_BACK_PREFIXES) else "ok",
         }
     )
 
