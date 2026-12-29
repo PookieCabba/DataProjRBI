@@ -1,7 +1,9 @@
 """Swappable LLM client with retry, error handling, usage tracking, and JSONL call logging."""
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 import json
 import logging
 import os
@@ -36,6 +38,32 @@ _TRY_AGAIN_RE = re.compile(
 )
 
 ProviderFn = Callable[[Config, str, str, float, int | None], str]
+
+
+@dataclass(frozen=True)
+class _ChatService:
+    """Where one OpenAI-style AI service is, and how long to wait for it."""
+
+    name: str
+    url: str
+    key_name: str
+    timeout_seconds: float
+    default_wait_seconds: float | None = None  # Used when a 429 reply gives no waiting time.
+
+
+_GROQ = _ChatService(
+    name="Groq",
+    url="https://api.groq.com/openai/v1/chat/completions",
+    key_name="GROQ_API_KEY",
+    timeout_seconds=30.0,
+)
+_NVIDIA = _ChatService(
+    name="NVIDIA",
+    url="https://integrate.api.nvidia.com/v1/chat/completions",
+    key_name="NVIDIA_API_KEY",
+    timeout_seconds=120.0,
+    default_wait_seconds=15.0,
+)
 
 
 class LLMConfigError(RuntimeError):
@@ -260,18 +288,21 @@ def _json_at_end(text: str) -> str:
     return ""
 
 
-def _call_groq(
+def _call_chat_api(
+    service: _ChatService,
     config: Config,
     system_prompt: str,
     user_prompt: str,
     temperature: float,
     max_output_tokens: int | None = None,
 ) -> str:
-    """Call the Groq OpenAI-compatible chat completions API via ``httpx``."""
+    """Call an OpenAI-style chat completions API (Groq or NVIDIA) via ``httpx``."""
     global _drop_reasoning_effort
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    api_key = os.getenv(service.key_name, "").strip()
     if not api_key:
-        raise LLMConfigError("Missing GROQ_API_KEY. Set it in .env before calling Groq.")
+        raise LLMConfigError(
+            f"Missing {service.key_name}. Set it in .env before calling {service.name}."
+        )
 
     payload: dict[str, object] = {
         "model": config.llm_model,
@@ -281,9 +312,12 @@ def _call_groq(
         ],
         "temperature": temperature,
     }
+    is_groq = service is _GROQ
+    if not is_groq:
+        payload["stream"] = False  # NVIDIA sends the reply in small pieces by default.
     if max_output_tokens is not None:
         payload["max_tokens"] = max_output_tokens
-    if config.llm_reasoning_effort and not _drop_reasoning_effort:
+    if config.llm_reasoning_effort and not (is_groq and _drop_reasoning_effort):
         payload["reasoning_effort"] = config.llm_reasoning_effort
 
     headers = {
@@ -292,14 +326,14 @@ def _call_groq(
     }
 
     resp = httpx.post(
-        "https://api.groq.com/openai/v1/chat/completions",
+        service.url,
         headers=headers,
         json=payload,
-        timeout=30.0,
+        timeout=service.timeout_seconds,
     )
     _record_groq_headers(getattr(resp, "headers", None))
 
-    if resp.status_code == 400 and "reasoning_effort" in payload:
+    if is_groq and resp.status_code == 400 and "reasoning_effort" in payload:
         _drop_reasoning_effort = True
         logger.warning(
             "Groq returned HTTP 400 with reasoning_effort=%r; dropping reasoning_effort and retrying.",
@@ -307,31 +341,33 @@ def _call_groq(
         )
         payload.pop("reasoning_effort", None)
         resp = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
+            service.url,
             headers=headers,
             json=payload,
-            timeout=30.0,
+            timeout=service.timeout_seconds,
         )
         _record_groq_headers(getattr(resp, "headers", None))
 
     if resp.status_code in (401, 403):
         raise LLMConfigError(
-            f"Invalid or unauthorized API key for Groq (HTTP {resp.status_code}): {resp.text[:200]}",
+            f"Invalid or unauthorized API key for {service.name} (HTTP {resp.status_code}): {resp.text[:200]}",
             code=resp.status_code,
         )
     if resp.status_code == 404:
         raise LLMConfigError(
-            f"Model {config.llm_model!r} not found on Groq (HTTP 404): {resp.text[:200]}",
+            f"Model {config.llm_model!r} not found on {service.name} (HTTP 404): {resp.text[:200]}",
             code=404,
         )
     if resp.status_code == 429:
         wait_s = parse_retry_wait_seconds(resp.text, getattr(resp, "headers", None))
         raise LLMRateLimitError(
-            f"Groq rate limit HTTP 429: {resp.text[:200]}",
-            retry_after=wait_s,
+            f"{service.name} rate limit HTTP 429: {resp.text[:200]}",
+            retry_after=wait_s if wait_s is not None else service.default_wait_seconds,
         )
-    if resp.status_code >= 500:
-        raise ConnectionError(f"Groq transient error HTTP {resp.status_code}: {resp.text[:200]}")
+    if resp.status_code == 202 or resp.status_code >= 500:  # 202: accepted, but no answer yet.
+        raise ConnectionError(
+            f"{service.name} transient error HTTP {resp.status_code}: {resp.text[:200]}"
+        )
     resp.raise_for_status()
 
     data = resp.json()
@@ -348,10 +384,11 @@ def _call_groq(
     content = str(message.get("content") or "").strip()
     finish_reason = first.get("finish_reason")
     if not content and finish_reason == "stop":
-        # gpt-oss sometimes writes its finished JSON answer at the end of the reasoning field.
-        content = _json_at_end(str(message.get("reasoning") or ""))
+        # Some models write their finished JSON answer at the end of the reasoning field.
+        reasoning = message.get("reasoning") or message.get("reasoning_content") or ""
+        content = _json_at_end(str(reasoning))
         if content:
-            logger.info("Groq put the JSON answer in the reasoning field; using it.")
+            logger.info("%s put the JSON answer in the reasoning field; using it.", service.name)
     if not content:
         c_tok = int(usage.get("completion_tokens") or 0) if isinstance(usage, dict) else None
         raise LLMEmptyResponseError(finish_reason, c_tok)
@@ -360,7 +397,8 @@ def _call_groq(
 
 _PROVIDERS: dict[str, ProviderFn] = {
     "gemini": _call_gemini,
-    "groq": _call_groq,
+    "groq": partial(_call_chat_api, _GROQ),
+    "nvidia": partial(_call_chat_api, _NVIDIA),
 }
 
 

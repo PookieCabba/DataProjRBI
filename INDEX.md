@@ -272,6 +272,7 @@ Pytest unit and integration test suite.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_notebook_answerer.py` - Tests for RULES_MODE=notebook: the NotebookLM call, quote matching, and the compare run.
 - `tests/test_notebook_orchestrator.py` - Tests for RULES_MODE=notebook_orchestrator: the fixed order of steps and the two agents.
+- `tests/test_nvidia_client.py` - The NVIDIA (Nemotron) service uses the same client code as Groq, with its own address and key.
 - `tests/test_rag_answerer.py` - Pytest suite for rag.answerer (mocked retrieval and LLM, zero real API calls).
 - `tests/test_rag_chunker.py` - Pytest suite for rag.chunker.
 - `tests/test_rag_extract.py` - Pytest suite for rag.extract.

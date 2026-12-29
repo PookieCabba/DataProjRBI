@@ -141,6 +141,8 @@ def load_config(env_path: str | Path | None = None) -> Config:
         missing.append("GEMINI_API_KEY")
     if llm_provider == "groq" and not os.getenv("GROQ_API_KEY", "").strip():
         missing.append("GROQ_API_KEY")
+    if llm_provider == "nvidia" and not os.getenv("NVIDIA_API_KEY", "").strip():
+        missing.append("NVIDIA_API_KEY")
     if not db_path_raw:
         missing.append("DB_PATH")
 
