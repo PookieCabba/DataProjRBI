@@ -107,6 +107,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/nemotron/set3_v3.md` - Hybrid Evaluation Report
 - `eval/nemotron/set3_v3_after_fix.md` - Hybrid Evaluation Report
 - `eval/nemotron/set3_wiki.md` - Hybrid Evaluation Report
+- `eval/nemotron/sql_dev.md` - Bank Evaluation Report
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
 - `eval/router_questions.json` - Labeled questions for evaluating chat route classification.
 - `eval/rules_compare.csv` - Per-question CSV metrics emitted by eval/run_rules_compare.py.
