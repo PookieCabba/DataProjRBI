@@ -99,9 +99,9 @@ def load_config(env_path: str | Path | None = None) -> Config:
     rag_expand_min_score_raw = os.getenv("RAG_EXPAND_MIN_SCORE", "0.75").strip() or "0.75"
     llm_thinking_budget_raw = os.getenv("LLM_THINKING_BUDGET", "").strip()
     llm_reasoning_effort_raw = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
-    if llm_reasoning_effort_raw and llm_reasoning_effort_raw not in ("low", "medium", "high"):
+    if llm_reasoning_effort_raw and llm_reasoning_effort_raw not in ("none", "low", "medium", "high"):
         raise ValueError(
-            f"Environment variable LLM_REASONING_EFFORT must be 'low', 'medium', or 'high', got {llm_reasoning_effort_raw!r}."
+            f"Environment variable LLM_REASONING_EFFORT must be 'none', 'low', 'medium', or 'high', got {llm_reasoning_effort_raw!r}."
         )
     llm_reasoning_effort = llm_reasoning_effort_raw or None
     rag_answer_max_tokens_raw = os.getenv("RAG_ANSWER_MAX_TOKENS", "3000").strip() or "3000"

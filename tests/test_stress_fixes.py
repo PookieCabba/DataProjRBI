@@ -36,6 +36,9 @@ def test_config_loads_reasoning_effort_and_validates(
     monkeypatch.setenv("LLM_REASONING_EFFORT", "Medium")
     assert load_config(env_path=empty_env).llm_reasoning_effort == "medium"
 
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "none")  # Nemotron: answer without thinking first.
+    assert load_config(env_path=empty_env).llm_reasoning_effort == "none"
+
     monkeypatch.setenv("LLM_REASONING_EFFORT", "extreme")
     with pytest.raises(ValueError, match="LLM_REASONING_EFFORT"):
         load_config(env_path=empty_env)
