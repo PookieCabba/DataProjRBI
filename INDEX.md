@@ -103,7 +103,9 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
 - `eval/nemotron/rules.csv` - Per-question CSV metrics of the first Nemotron run on the rules questions.
 - `eval/nemotron/rules.md` - Rules Mode Comparison Report
+- `eval/nemotron/rules_after_fix.md` - Rules Mode Comparison Report
 - `eval/nemotron/set3_v3.md` - Hybrid Evaluation Report
+- `eval/nemotron/set3_v3_after_fix.md` - Hybrid Evaluation Report
 - `eval/nemotron/set3_wiki.md` - Hybrid Evaluation Report
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
 - `eval/router_questions.json` - Labeled questions for evaluating chat route classification.
