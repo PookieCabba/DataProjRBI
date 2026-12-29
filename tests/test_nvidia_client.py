@@ -100,6 +100,23 @@ def test_nvidia_json_in_the_reasoning_field_is_used(service):
     assert len(sent) == 1
 
 
+def test_missing_closing_brackets_are_added(service):
+    rule = '{"para_path": "42(1)", "statement": "at least once in every 10 years {see [42]"}'
+    ask, _, _ = service(_reply(message={"content": '{"rules": [' + rule + "]"}))  # As Nemotron sent it.
+    assert ask() == '{"rules": [' + rule + "]}"
+    for unchanged in ('{"ok": true}', "Use [42(1)", '{"rules": [}', '{"answer": "cut of', '{"answer":'):
+        ask, _, _ = service(_reply(message={"content": unchanged}))
+        assert ask() == unchanged
+
+
+def test_reply_cut_off_by_the_limit_is_not_repaired(service):
+    reply = _reply(message={"content": '{"rules": []'})
+    body = reply.json()
+    body["choices"][0]["finish_reason"] = "length"
+    ask, _, _ = service(httpx.Response(200, json=body, request=reply.request))
+    assert ask() == '{"rules": []'
+
+
 def test_config_asks_for_the_nvidia_key(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "nvidia")
     monkeypatch.setenv("LLM_MODEL", MODEL)

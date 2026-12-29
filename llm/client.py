@@ -288,6 +288,37 @@ def _json_at_end(text: str) -> str:
     return ""
 
 
+def _close_json(text: str) -> str:
+    """Add the closing brackets that a finished JSON reply left out, or return the text unchanged."""
+    if not text.startswith("{"):
+        return text
+    closers: list[str] = []
+    in_string = escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "{[":
+            closers.append("}" if char == "{" else "]")
+        elif char in "}]":
+            if not closers or closers.pop() != char:
+                return text
+    if in_string or not closers:
+        return text
+    closed = text + "".join(reversed(closers))
+    try:
+        json.loads(closed)
+    except json.JSONDecodeError:
+        return text
+    return closed
+
+
 def _call_chat_api(
     service: _ChatService,
     config: Config,
@@ -392,6 +423,8 @@ def _call_chat_api(
     if not content:
         c_tok = int(usage.get("completion_tokens") or 0) if isinstance(usage, dict) else None
         raise LLMEmptyResponseError(finish_reason, c_tok)
+    if finish_reason == "stop":  # A reply cut off by the token limit is really incomplete, so leave it.
+        content = _close_json(content)
     return content
 
 
