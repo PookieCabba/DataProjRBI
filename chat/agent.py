@@ -91,9 +91,9 @@ _CITE_TAG_RE = re.compile(r"\s*\[Paras?\s[^\]]+\]", re.IGNORECASE)
 _PAGE_NOTE_RE = re.compile(r"\s*\(pp?\.[^)]*\)", re.IGNORECASE)
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 _SQL_INTERVAL_RE = re.compile(r"'\s*[+-]?(\d+)\s+(day|month|year)s?\s*'", re.IGNORECASE)
-# Two time spans in one date(), such as date('now', '-10 years', '-1 year').
+# Two time spans added up: date('now', '-10 years', '-1 year') or date(date('now', '-10 years'), '-1 year').
 _STACKED_INTERVAL_RE = re.compile(
-    rf"{_SQL_INTERVAL_RE.pattern}\s*,\s*{_SQL_INTERVAL_RE.pattern}", re.IGNORECASE
+    rf"{_SQL_INTERVAL_RE.pattern}[\s)]*,\s*{_SQL_INTERVAL_RE.pattern}", re.IGNORECASE
 )
 # "Paragraph 42(2)" in a rule text is a paragraph number, not a time limit.
 _PARA_MENTION_RE = re.compile(r"\bpara(?:graph)?s?\.?\s*\d+(?:\([^)]*\))*", re.IGNORECASE)
@@ -381,6 +381,13 @@ def _keep_known_tags(run: _Run, text: str) -> str:
     return _CITE_TAG_RE.sub(lambda m: m.group(0) if _cited_paras(run, m.group(0)) else "", text)
 
 
+def _known_para(run: _Run, para_path: str) -> str | None:
+    """Return the notebook's paragraph for a path. "41(1)" is part of "41", so it counts as "41"."""
+    while para_path and para_path not in run.paras:
+        para_path = para_path.rpartition("(")[0]
+    return para_path or None
+
+
 def _valid_rules(run: _Run, action: dict[str, Any]) -> list[dict[str, Any]]:
     """Keep the rules whose paragraph the notebook really gave us."""
     rules: list[dict[str, Any]] = []
@@ -389,8 +396,9 @@ def _valid_rules(run: _Run, action: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(rule, dict) or not _text(rule, "statement"):
             continue
         # The notebook's list shows "38 (p. 40-41)", so the model may copy the page too.
-        for para_path, _ in normalize_citation(_PAGE_NOTE_RE.sub("", _text(rule, "para_path"))):
-            if para_path in run.paras:
+        for cited_path, _ in normalize_citation(_PAGE_NOTE_RE.sub("", _text(rule, "para_path"))):
+            para_path = _known_para(run, cited_path)
+            if para_path:
                 rules.append(
                     {
                         "para_path": para_path,

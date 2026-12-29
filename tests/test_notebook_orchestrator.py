@@ -31,11 +31,16 @@ QUOTES = {
         "as low-risk, the bank shall allow all transactions and ensure the updation of KYC within one year of "
         "its falling due for KYC or up to June 30, 2026, whichever is later."
     ),
+    "[3]": (
+        "The bank shall put in place a system of periodic review of risk categorisation of accounts, with "
+        "such periodicity being at least once in every six months, and shall establish the need for applying "
+        "enhanced due diligence measures."
+    ),
 }
 NORMAL = "Update KYC every two years for high-risk and every 10 years for low-risk customers [1]."
 EXTRA = "Low-risk individuals may update KYC within one year of its falling due [2]."
 RULE = {"para_path": "42(1)", "statement": "KYC is updated every 10 years for low-risk customers."}
-EXTRA_RULE = {"para_path": "42(2)", "statement": "One year of extra time after the due date."}
+EXTRA_RULE = {"para_path": "42(2)", "statement": "Low-risk individuals get one year of extra time."}
 ASK = {"question": "How often must a bank update KYC?"}
 
 
@@ -148,11 +153,50 @@ def test_unknown_limit_sends_the_question_back_to_the_rules_agent(play: Any) -> 
 
 
 def test_table_that_cannot_check_the_rule_gives_no_numbers(play: Any) -> None:
-    calls = play([ASK, {"rules": [RULE]}], [{"sql": None, "missing_data": ["No review date."]}], [], [NORMAL])
+    no_sql = {"sql": None, "assumptions": [], "missing_data": ["No review date."]}
+    calls = play([ASK, {"rules": [RULE]}], [no_sql, {**no_sql, "assumptions": ["All customers."]}], [], [NORMAL])
     res = run_orchestrator("Do we review often enough?", True, _config())
-    assert _names(calls) == ["rules", "notebook", "rules", "data"]
+    assert _names(calls) == ["rules", "notebook", "rules", "data", "data"]
+    assert "no \"assumptions\"" in calls[4][1]
+    assert res.assumptions == ["All customers."]
     assert (res.sql, res.coverage, res.missing_data) == (None, "partial", ["No review date."])
     assert res.steps[-1]["action"] == "no_sql"
+
+
+def test_missing_normal_limit_is_asked_before_any_sql(play: Any) -> None:
+    due = {"para_path": "42(2)", "statement": "Update KYC within one year of its falling due for low-risk individuals."}
+    right = _count("LAST_KYC_UPDATE_DATE <= date('now', '-10 years') AND LAST_KYC_UPDATE_DATE > date('now', '-11 years')")
+    said = [{"data_answer": "They are within the extra time."}]
+    calls = play([ASK, {"rules": [due]}, ASK, {"rules": [RULE, due]}], [right], said, [EXTRA, NORMAL])
+    res = run_orchestrator("Which low-risk customers are still in the extra time?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "rules", "notebook", "rules", "data", "answer"]
+    assert "how the due date is set" in calls[3][1]
+    assert [c["para_path"] for c in res.citations] == ["42(1)", "42(2)"]
+
+    # If the agent never gives the normal limit, its last rules are still used.
+    calls = play([ASK, {"rules": [due]}, {"rules": [due]}], [_count("RISK_CATEGORY = 'L'")], said, [EXTRA])
+    assert run_orchestrator("Who is late?", True, _config()).citations[0]["para_path"] == "42(2)"
+
+
+def test_question_about_counting_customers_is_reworded_before_it_is_sent(play: Any) -> None:
+    counting = {"question": "What does the KYC updation rule say about the percentage of customers that can be overdue?"}
+    calls = play([counting, ASK, {"rules": [RULE]}], [OVERDUE], [{"data_answer": "Some are overdue."}], [NORMAL])
+    res = run_orchestrator("What percentage of customers are overdue?", True, _config())
+    assert _names(calls) == ["rules", "rules", "notebook", "rules", "data", "answer"]
+    assert "Leave out \"percentage of\"" in calls[1][1]
+    assert (res.coverage, res.steps[0]["status"]) == ("full", "sent_back")
+
+
+def test_part_of_a_listed_paragraph_counts_as_that_paragraph(play: Any) -> None:
+    review = {"para_path": "41(1)", "statement": "Review the risk category at least once in every six months."}
+    no_sql = {"sql": None, "assumptions": ["All customers."], "missing_data": ["No review date."]}
+    invented = {"rules": [{"para_path": "42(1)", "statement": "Review once a year."}]}
+    calls = play([invented, ASK, {"rules": [review]}], [no_sql], [], ["Review it once in every six months [3]."])
+    res = run_orchestrator("Do we review the risk category often enough?", True, _config())
+    assert _names(calls) == ["rules", "rules", "notebook", "rules", "data"]
+    assert "cannot give rules before the notebook has answered" in calls[0][1]
+    assert [c["para_path"] for c in res.citations] == ["41"]
+    assert (res.coverage, res.missing_data) == ("partial", ["No review date."])
 
 
 def test_no_rule_means_no_sql(play: Any) -> None:

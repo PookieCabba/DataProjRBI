@@ -243,6 +243,12 @@ def test_time_limit_that_the_rule_does_not_state_is_never_run(script: Any) -> No
     script(ASK, SCHEMA, count("-10 years', '-1 year"), count("-120 months"), done, reply=reply)
     res = run_agent("Who is overdue?", True, _config())
     assert "10 years + 1 years" in res.steps[2]["outcome"]
+
+    nested = {"action": "run_sql", "sql": "SELECT COUNT(*) AS n FROM customer WHERE date('now') > "
+              "date(date(LAST_KYC_UPDATE_DATE, '+10 years'), '+1 year')"}
+    script(ASK, SCHEMA, nested, count("-120 months"), done, reply=reply)
+    res = run_agent("Who is overdue?", True, _config())
+    assert "10 years + 1 years" in res.steps[2]["outcome"]
     assert "'-120 months'" in res.sql
 
 
