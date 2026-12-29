@@ -1,10 +1,11 @@
-"""Checks the answer keys in eval/hybrid_fresh_questions.json (new rule + data questions)."""
+"""Checks the answer keys of the two unseen question sets (rule + data questions F01-F06 and G01-G06)."""
 
 import json
 import sqlite3
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from chat.hybrid import HybridResult
 from eval import run_hybrid_eval
@@ -12,11 +13,13 @@ from pipeline.validator import validate_sql
 
 DB_PATH = Path("data/nl2sql.db")
 FRESH_PATH = Path("eval/hybrid_fresh_questions.json")
+FINAL_PATH = Path("eval/hybrid_final_questions.json")
 
 
-def test_fresh_questions_have_working_answer_keys() -> None:
-    items = run_hybrid_eval.load_hybrid_questions(FRESH_PATH)
-    assert [item["id"] for item in items] == ["F01", "F02", "F03", "F04", "F05", "F06"]
+@pytest.mark.parametrize(("path", "letter"), [(FRESH_PATH, "F"), (FINAL_PATH, "G")])
+def test_unseen_questions_have_working_answer_keys(path: Path, letter: str) -> None:
+    items = run_hybrid_eval.load_hybrid_questions(path)
+    assert [item["id"] for item in items] == [f"{letter}0{n}" for n in range(1, 7)]
 
     chunk_lines = Path("data/circular/chunks.jsonl").read_text(encoding="utf-8").splitlines()
     paras = {json.loads(line)["para_path"] for line in chunk_lines}

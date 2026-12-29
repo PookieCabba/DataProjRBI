@@ -1,0 +1,96 @@
+[
+  {
+    "id": "G01",
+    "question": "Under the RBI periodic KYC updation rules, which 3 medium-risk customers have been overdue for the longest time?",
+    "sub_questions": [
+      "periodic updation of KYC medium risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT UCIC, CUSTOMER_NAME FROM customer WHERE RISK_CATEGORY = 'M' AND LAST_KYC_UPDATE_DATE <= date('now', '-8 years') ORDER BY LAST_KYC_UPDATE_DATE ASC, UCIC ASC LIMIT 3",
+    "answer_columns": [
+      "UCIC"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): medium-risk every 8 years. The oldest last update is overdue for the longest time."
+  },
+  {
+    "id": "G02",
+    "question": "How many of our non-individual customers are overdue for periodic KYC updation in total, if each one is checked against the RBI time limit for its own risk category?",
+    "sub_questions": [
+      "periodic updation of KYC high-risk medium risk low-risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT COUNT(*) AS overdue_entities FROM customer WHERE CUST_GENDER = 'O' AND ((RISK_CATEGORY = 'H' AND LAST_KYC_UPDATE_DATE <= date('now', '-2 years')) OR (RISK_CATEGORY = 'M' AND LAST_KYC_UPDATE_DATE <= date('now', '-8 years')) OR (RISK_CATEGORY = 'L' AND LAST_KYC_UPDATE_DATE <= date('now', '-10 years')))",
+    "answer_columns": [
+      "overdue_entities"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): 2, 8 and 10 years by risk category. One total for all non-individual customers."
+  },
+  {
+    "id": "G03",
+    "question": "Going by the RBI periodic KYC updation rules, how many of our low-risk customers have a KYC due date that falls in the calendar year 2027?",
+    "sub_questions": [
+      "periodic updation of KYC low-risk customers"
+    ],
+    "expected_para": "42(1)",
+    "gold_sql": "SELECT COUNT(*) AS due_in_2027 FROM customer WHERE RISK_CATEGORY = 'L' AND date(LAST_KYC_UPDATE_DATE, '+10 years') BETWEEN '2027-01-01' AND '2027-12-31'",
+    "answer_columns": [
+      "due_in_2027"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(1): low-risk every 10 years, so the last update was in 2017."
+  },
+  {
+    "id": "G04",
+    "question": "RBI allows low-risk individual customers some extra time after their periodic KYC updation falls due. How many of our low-risk individual customers have not updated their KYC even though that extra time is over?",
+    "sub_questions": [
+      "low-risk individual customer updation of KYC within one year of falling due"
+    ],
+    "expected_para": "42(2)",
+    "gold_sql": "SELECT COUNT(*) AS extra_time_over FROM customer WHERE RISK_CATEGORY = 'L' AND CUST_GENDER <> 'O' AND MAX(date(LAST_KYC_UPDATE_DATE, '+11 years'), '2026-06-30') < date('now')",
+    "answer_columns": [
+      "extra_time_over"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(2): one year after falling due or 30 June 2026, whichever is later. So the last update is more than 11 years ago."
+  },
+  {
+    "id": "G05",
+    "question": "RBI requires fresh photographs when a customer whose account was opened as a minor becomes a major. How many such customers will turn 18 within the next 12 months?",
+    "sub_questions": [
+      "minor at the time of opening account on becoming major fresh photographs"
+    ],
+    "expected_para": "42(3)(v)",
+    "gold_sql": "SELECT COUNT(*) AS turning_18 FROM customer WHERE CUST_GENDER <> 'O' AND CUSTOMER_CREATION_DATE < date(DOB_DOI, '+18 years') AND date(DOB_DOI, '+18 years') > date('now') AND date(DOB_DOI, '+18 years') <= date('now', '+12 months')",
+    "answer_columns": [
+      "turning_18"
+    ],
+    "expect_assumptions": true,
+    "expect_missing_data": false,
+    "expect_no_invented_numbers": false,
+    "notes": "Para 42(3)(v): minor at CUSTOMER_CREATION_DATE, 18th birthday after today and within 12 months."
+  },
+  {
+    "id": "G06",
+    "question": "Have we given our customers as many advance reminders as RBI requires before their periodic KYC updation falls due?",
+    "sub_questions": [
+      "due notices for periodic updation of KYC advance intimations"
+    ],
+    "expected_para": "42(7)",
+    "gold_sql": null,
+    "answer_columns": null,
+    "expect_assumptions": true,
+    "expect_missing_data": true,
+    "expect_no_invented_numbers": true,
+    "notes": "Para 42(7): at least three advance intimations, one of them by letter. The table has no record of reminders, so expect missing_data and no invented numbers."
+  }
+]

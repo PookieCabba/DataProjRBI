@@ -92,12 +92,13 @@ SQLite database connection, schema introspection, and synthetic seeding scripts.
 
 Evaluation question banks, harnesses, stress tests, and generated reports.
 
-- `eval/*_report*.md` - Generated evaluation Markdown reports (12 files)
+- `eval/*_report*.md` - Generated evaluation Markdown reports (15 files)
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
 - `eval/bank/questions.jsonl` - 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
+- `eval/hybrid_final_questions.json` - Six more rule + data questions, written after V3 was finished, for one fair run of wiki, V2 and V3.
 - `eval/hybrid_fresh_questions.json` - Six new rule + data questions with checked answer keys, written after V2 was finished.
 - `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
 - `eval/rag_questions.json` - Evaluation benchmark questions and expected citations for circular RAG.
@@ -265,7 +266,7 @@ Pytest unit and integration test suite.
 - `tests/test_glossary_and_partial_report.py` - Unit tests for Step 3B-3a: glossary injection, GLOSSARY_ENABLED toggle, cache key, and partial report on daily limit.
 - `tests/test_hybrid.py` - Mock-LLM unit and orchestrator tests for Step 2D-1 (chat/hybrid.py and 'both' route).
 - `tests/test_hybrid_eval.py` - Mock-LLM pytest suite for Step 2D-2 (eval/hybrid_questions.json & eval/run_hybrid_eval.py).
-- `tests/test_hybrid_fresh_questions.py` - Checks the answer keys in eval/hybrid_fresh_questions.json (new rule + data questions).
+- `tests/test_hybrid_fresh_questions.py` - Checks the answer keys of the two unseen question sets (rule + data questions F01-F06 and G01-G06).
 - `tests/test_hybrid_prompt_rules.py` - The hybrid rule-extraction prompt keeps breakdowns, uses flag columns, and nulls data_question when data is missing.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
