@@ -199,6 +199,42 @@ def test_part_of_a_listed_paragraph_counts_as_that_paragraph(play: Any) -> None:
     assert (res.coverage, res.missing_data) == ("partial", ["No review date."])
 
 
+def test_extra_time_never_reaches_the_data_agent_unless_the_user_asks(play: Any) -> None:
+    due = {"para_path": "42(2)", "statement": "Update KYC within one year of its falling due or up to June 30, 2026."}
+    said = [{"data_answer": "Low-risk seniors are overdue."}]
+    calls = play([ASK, {"rules": [RULE, due]}], [OVERDUE], said, [f"{NORMAL} {EXTRA}"])
+    res = run_orchestrator("How many low-risk seniors are overdue for KYC updation?", True, _config())
+    data_prompt = calls[3][1]
+    assert "every 10 years" in data_prompt
+    assert "one year of its falling due" not in data_prompt
+    assert [c["para_path"] for c in res.citations] == ["42(1)"]
+    assert res.assumptions[-1] == notebook_orchestrator.EXTRA_TIME_LEFT_OUT
+
+
+def test_percentage_of_customers_never_becomes_a_percentage_limit(play: Any) -> None:
+    first = {"question": "What percentage limit applies to medium-risk customers for periodic KYC updation?"}
+    second = {"question": "What percentage limit applies for periodic KYC updation?"}
+    calls = play([first, second, ASK, {"rules": [RULE]}], [OVERDUE], [{"data_answer": "Some."}], [NORMAL])
+    res = run_orchestrator("What percentage of our customers are overdue for KYC updation?", True, _config())
+    assert _names(calls) == ["rules", "rules", "rules", "notebook", "rules", "data", "answer"]
+    assert "How often must a bank do this?" in calls[2][1]
+    assert res.coverage == "full"
+
+
+def test_kyc_update_date_is_not_used_for_another_kind_of_check(play: Any) -> None:
+    review = {"para_path": "41(1)", "statement": "Review the risk categorisation at least once in every six months."}
+    guess = _count("LAST_KYC_UPDATE_DATE >= date('now', '-6 months')")
+    no_column = {**_count("RISK_CATEGORY = 'L'"), "needed": "date of the last risk review", "column": None}
+    no_sql = {"sql": None, "assumptions": ["All customers."], "missing_data": ["No risk review date."]}
+    answer = "Review it once in every six months [3]."
+    calls = play([ASK, {"rules": [review]}], [guess, no_column, no_sql], [], [answer])
+    res = run_orchestrator("Are we reviewing the risk category as often as RBI requires?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "data", "data", "data"]
+    assert "shows only when KYC was updated" in calls[4][1]
+    assert "no column" in calls[5][1]
+    assert (res.sql, res.coverage, res.missing_data) == (None, "partial", ["No risk review date."])
+
+
 def test_no_rule_means_no_sql(play: Any) -> None:
     calls = play([ASK, {"rules": []}, ASK], notebook=[NOT_FOUND_SENTENCE, NOT_FOUND_SENTENCE])
     res = run_orchestrator("How many customers have a credit score below 600?", True, _config())
