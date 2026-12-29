@@ -42,6 +42,7 @@ EXTRA = "Low-risk individuals may update KYC within one year of its falling due 
 RULE = {"para_path": "42(1)", "statement": "KYC is updated every 10 years for low-risk customers."}
 EXTRA_RULE = {"para_path": "42(2)", "statement": "Low-risk individuals get one year of extra time."}
 ASK = {"question": "How often must a bank update KYC?"}
+ASK_AGAIN = {"question": "Every how many years must KYC be updated?"}
 
 
 def _config() -> Config:
@@ -167,7 +168,7 @@ def test_missing_normal_limit_is_asked_before_any_sql(play: Any) -> None:
     due = {"para_path": "42(2)", "statement": "Update KYC within one year of its falling due for low-risk individuals."}
     right = _count("LAST_KYC_UPDATE_DATE <= date('now', '-10 years') AND LAST_KYC_UPDATE_DATE > date('now', '-11 years')")
     said = [{"data_answer": "They are within the extra time."}]
-    calls = play([ASK, {"rules": [due]}, ASK, {"rules": [RULE, due]}], [right], said, [EXTRA, NORMAL])
+    calls = play([ASK, {"rules": [due]}, ASK_AGAIN, {"rules": [RULE, due]}], [right], said, [EXTRA, NORMAL])
     res = run_orchestrator("Which low-risk customers are still in the extra time?", True, _config())
     assert _names(calls) == ["rules", "notebook", "rules", "rules", "notebook", "rules", "data", "answer"]
     assert "how the due date is set" in calls[3][1]
@@ -224,19 +225,59 @@ def test_percentage_of_customers_never_becomes_a_percentage_limit(play: Any) -> 
 def test_kyc_update_date_is_not_used_for_another_kind_of_check(play: Any) -> None:
     review = {"para_path": "41(1)", "statement": "Review the risk categorisation at least once in every six months."}
     guess = _count("LAST_KYC_UPDATE_DATE >= date('now', '-6 months')")
-    no_column = {**_count("RISK_CATEGORY = 'L'"), "needed": "date of the last risk review", "column": None}
     no_sql = {"sql": None, "assumptions": ["All customers."], "missing_data": ["No risk review date."]}
     answer = "Review it once in every six months [3]."
-    calls = play([ASK, {"rules": [review]}], [guess, no_column, no_sql], [], [answer])
+    calls = play([ASK, {"rules": [review]}], [guess, no_sql], [], [answer])
     res = run_orchestrator("Are we reviewing the risk category as often as RBI requires?", True, _config())
-    assert _names(calls) == ["rules", "notebook", "rules", "data", "data", "data"]
+    assert _names(calls) == ["rules", "notebook", "rules", "data", "data"]
     assert "shows only when KYC was updated" in calls[4][1]
-    assert "no column" in calls[5][1]
     assert (res.sql, res.coverage, res.missing_data) == (None, "partial", ["No risk review date."])
 
 
+def test_whichever_is_later_is_never_turned_around(play: Any) -> None:
+    due = {
+        "para_path": "42(2)",
+        "statement": "Update KYC within one year of its falling due or up to June 30, 2026, whichever is later.",
+    }
+    past = "RISK_CATEGORY = 'L' AND date('now') > date(LAST_KYC_UPDATE_DATE, '+10 years') AND date('now') <= "
+    year = "date(LAST_KYC_UPDATE_DATE, '+11 years')"
+    wrong = _count(f"{past} CASE WHEN {year} < '2026-06-30' THEN {year} ELSE '2026-06-30' END")
+    right = _count(f"{past} MAX({year}, '2026-06-30')")
+    said = [{"data_answer": "They are within the extra time."}]
+    calls = play([ASK, {"rules": [RULE, due]}], [wrong, right], said, [f"{NORMAL} {EXTRA}"])
+    res = run_orchestrator("How many low-risk customers are still in the extra time?", True, _config())
+    assert "whichever is later" in calls[4][1] and "MAX(first_date" in calls[4][1]
+    assert "MAX(" in res.sql
+    assert res.dataframe.iloc[0, 0] > 0
+
+
+def test_named_paragraphs_count_only_if_their_text_fits(play: Any) -> None:
+    answer = (
+        "Under Paragraph 38 and Paragraph 5(1)(v), for opening an account of a non-individual Legal Person, banks "
+        "must identify beneficial owners (BOs) and verify their identity using reliable, independent sources. "
+        "Thresholds (Paragraph 5(1)(iv)): natural persons holding more than 10 percent of shares, capital or profits."
+    )
+    owner = {"para_path": "38", "statement": "Identify the beneficial owner and verify their identity."}
+    no_sql = {"sql": None, "assumptions": ["Non-individuals."], "missing_data": ["Beneficial owner details."]}
+    calls = play([ASK, {"rules": [owner]}], [no_sql], [], [answer])
+    res = run_orchestrator("Check beneficial ownership compliance of our customers.", True, _config())
+    listed = calls[2][1].split("Paragraphs you may cite: ")[1].split("\n")[0]
+    assert "38 (" in listed and "5(1)(iv) (" in listed
+    assert "5(1)(v)" not in listed
+    assert [c["para_path"] for c in res.citations] == ["38"]
+
+
+def test_same_question_is_not_sent_to_the_notebook_twice(play: Any) -> None:
+    said = [{"data_answer": "Some are overdue."}]
+    calls = play([ASK, ASK, ASK_AGAIN, {"rules": [RULE]}], [OVERDUE], said, [NOT_FOUND_SENTENCE, NORMAL])
+    res = run_orchestrator("Who is overdue for KYC updation?", True, _config())
+    assert _names(calls) == ["rules", "notebook", "rules", "rules", "notebook", "rules", "data", "answer"]
+    assert "already asked exactly this" in calls[3][1]
+    assert res.coverage == "full"
+
+
 def test_no_rule_means_no_sql(play: Any) -> None:
-    calls = play([ASK, {"rules": []}, ASK], notebook=[NOT_FOUND_SENTENCE, NOT_FOUND_SENTENCE])
+    calls = play([ASK, {"rules": []}, ASK_AGAIN], notebook=[NOT_FOUND_SENTENCE, NOT_FOUND_SENTENCE])
     res = run_orchestrator("How many customers have a credit score below 600?", True, _config())
     assert _names(calls) == ["rules", "notebook", "rules", "rules", "notebook"]
     assert (res.coverage, res.reason, res.sql) == ("none", "rule_not_found", None)
