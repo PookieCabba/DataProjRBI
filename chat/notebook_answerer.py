@@ -37,6 +37,12 @@ GENERAL_RULE_NOTE = (
     "give the general rule that covers that customer and say that it is the general rule. "
 )
 
+# Added when NOTEBOOK_FOCUSED=true, because NotebookLM likes to add related rules that nobody asked for.
+FOCUS_NOTE = (
+    "Give only the rule that directly answers the question. Do not add related rules, background or "
+    "examples. Mention an exception only if it changes the answer to this question. "
+)
+
 # Only these environment variables reach the external tool, so our API keys never do.
 _PASSED_ENV_VARS: tuple[str, ...] = (
     "HOME",
@@ -369,6 +375,8 @@ def notebook_answer(
     template = NOTEBOOK_PROMPT_TEMPLATE
     if allow_general_rule:
         template = template.replace("If the Directions do not", GENERAL_RULE_NOTE + "If the Directions do not")
+    if cfg.notebook_focused:
+        template = template.replace("If the Directions do not answer", FOCUS_NOTE + "If the Directions do not answer")
     prompt = template.replace("{question}", question.strip())
     try:
         ask = ask_notebook_mcp if via_mcp else ask_notebook

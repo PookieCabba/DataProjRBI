@@ -48,6 +48,7 @@ class Config:
     wiki_use_answers: bool = False
     notebooklm_bin: str = "~/nblm-test/bin/notebooklm"
     notebook_id: str = ""
+    notebook_focused: bool = False
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -190,5 +191,6 @@ def load_config(env_path: str | Path | None = None) -> Config:
         wiki_use_answers=wiki_use_answers_raw in ("1", "true", "yes", "on"),
         notebooklm_bin=os.getenv("NOTEBOOKLM_BIN", "").strip() or "~/nblm-test/bin/notebooklm",
         notebook_id=notebook_id,
+        notebook_focused=os.getenv("NOTEBOOK_FOCUSED", "").strip().lower() in ("1", "true", "yes", "on"),
     )
 

@@ -163,6 +163,34 @@ def test_notebook_answer_returns_verified_citations(monkeypatch: pytest.MonkeyPa
     assert res["chunks_used"][0]["text"].startswith("28. Notwithstanding")
 
 
+def test_focused_wording_is_added_only_when_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts: list[str] = []
+
+    def fake_ask(prompt: str, config: Config) -> str:
+        prompts.append(prompt)
+        return _reply("The balance cap is ₹50,000 [1].", SMALL_ACCOUNT_QUOTE)
+
+    monkeypatch.setattr(notebook_answerer, "ask_notebook", fake_ask)
+    notebook_answer("Q", config=_config())
+    notebook_answer("Q", config=_config(notebook_focused=True))
+    notebook_answer("Q", config=_config(notebook_focused=True), allow_general_rule=True)
+    note = notebook_answerer.FOCUS_NOTE
+    assert prompts[0] == notebook_answerer.NOTEBOOK_PROMPT_TEMPLATE.replace("{question}", "Q")
+    assert [prompt.count(note) for prompt in prompts] == [0, 1, 1]
+    assert prompts[1].replace(note, "") == prompts[0]
+    assert notebook_answerer.GENERAL_RULE_NOTE in prompts[2]
+
+
+def test_config_reads_the_focused_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("LLM_MODEL", "gemini-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    monkeypatch.setenv("NOTEBOOK_FOCUSED", "true")
+    assert load_config().notebook_focused is True
+    monkeypatch.setenv("NOTEBOOK_FOCUSED", "false")
+    assert load_config().notebook_focused is False
+
+
 @pytest.mark.parametrize(
     ("answer", "quotes", "coverage", "reason"),
     [
