@@ -1,0 +1,291 @@
+[
+  {
+    "id": 1,
+    "question": "What balance and yearly credit limits apply to deposit accounts opened with Aadhaar OTP e-KYC without meeting the customer?",
+    "answerable": true,
+    "expected_paras": [
+      "25(3)",
+      "25(4)"
+    ],
+    "required_facts": [
+      "Total balance of all the customer's deposit accounts: not more than Rs 1 lakh",
+      "Total credits in a financial year in all the deposit accounts: not more than Rs 2 lakh"
+    ],
+    "source_quotes": {
+      "25(3)": "shall not exceed Rupees One Lakh",
+      "25(4)": "shall not exceed Rupees Two Lakh"
+    }
+  },
+  {
+    "id": 2,
+    "question": "An existing customer later becomes a politically exposed person (PEP). Whose approval does the bank need to continue the relationship?",
+    "answerable": true,
+    "expected_paras": [
+      "45"
+    ],
+    "required_facts": [
+      "Approval of the bank's senior management"
+    ],
+    "source_quotes": {
+      "45": "the bank obtains the senior management’s approval to continue the business relationship"
+    }
+  },
+  {
+    "id": 3,
+    "question": "A foreign student has opened an NRO account but the local address is not verified yet. What limits apply during this period?",
+    "answerable": true,
+    "expected_paras": [
+      "48"
+    ],
+    "required_facts": [
+      "Foreign remittances into the account: not more than USD 1,000 or equivalent",
+      "Total withdrawals: not more than Rs 50,000",
+      "This applies during the first 30 days"
+    ],
+    "source_quotes": {
+      "48": "allows foreign remittances not exceeding USD 1,000 or equivalent into the account and a cap of ₹50,000 on aggregate withdrawal of the same, during the 30-day period"
+    }
+  },
+  {
+    "id": 4,
+    "question": "How old can a cheque or demand draft be before a bank must refuse to pay it?",
+    "answerable": true,
+    "expected_paras": [
+      "67"
+    ],
+    "required_facts": [
+      "Not payable if presented more than 3 months after its date"
+    ],
+    "source_quotes": {
+      "67": "beyond the period of three months from the date of such instruments"
+    }
+  },
+  {
+    "id": 5,
+    "question": "Can a customer pay cash for a demand draft of Rs 60,000?",
+    "answerable": true,
+    "expected_paras": [
+      "75"
+    ],
+    "required_facts": [
+      "No, cash is not allowed for Rs 50,000 and above",
+      "It must be paid by debit to the customer's account or against cheques"
+    ],
+    "source_quotes": {
+      "75": "for value of ₹50,000 and above shall be effected by debit to the customer’s account or against cheques and not against cash payment"
+    }
+  },
+  {
+    "id": 6,
+    "question": "During a video KYC call, how recent must the customer's Aadhaar XML file or QR code be?",
+    "answerable": true,
+    "expected_paras": [
+      "27(2)(viii)"
+    ],
+    "required_facts": [
+      "Not older than 3 working days from the date of the V-CIP"
+    ],
+    "source_quotes": {
+      "27(2)(viii)": "not older than three working days from the date of carrying out V-CIP"
+    }
+  },
+  {
+    "id": 7,
+    "question": "If a customer's KYC documents change after the account is opened, how quickly must the customer give the updated documents to the bank?",
+    "answerable": true,
+    "expected_paras": [
+      "42(6)"
+    ],
+    "required_facts": [
+      "Within 30 days of the update to the documents"
+    ],
+    "source_quotes": {
+      "42(6)": "within 30 days of the update to the documents"
+    }
+  },
+  {
+    "id": 8,
+    "question": "When a Self Help Group opens a savings account, whose KYC does the bank have to do?",
+    "answerable": true,
+    "expected_paras": [
+      "47"
+    ],
+    "required_facts": [
+      "KYC (CDD) of all the office bearers is enough",
+      "KYC (CDD) of all the members is not required when opening the savings account"
+    ],
+    "source_quotes": {
+      "47": "The CDD of all the office bearers shall suffice"
+    }
+  },
+  {
+    "id": 9,
+    "question": "How often must a bank check the UNSCR 1718 sanctions list for changes?",
+    "answerable": true,
+    "expected_paras": [
+      "58"
+    ],
+    "required_facts": [
+      "Every day"
+    ],
+    "source_quotes": {
+      "58": "The bank shall verify every day, the ‘UNSCR 1718 Sanctions List"
+    }
+  },
+  {
+    "id": 10,
+    "question": "A bank put a debit hold on an account and reported it to the police, but no direction came back. When must the bank remove the hold?",
+    "answerable": true,
+    "expected_paras": [
+      "68(8)"
+    ],
+    "required_facts": [
+      "On the 31st day, when no direction came within 30 calendar days",
+      "Only if the bank is satisfied with its enhanced due diligence (EDD)"
+    ],
+    "source_quotes": {
+      "68(8)": "the bank shall remove the debit hold on the 31st day, provided it is satisfied with the EDD"
+    }
+  },
+  {
+    "id": 11,
+    "question": "Can a bank collect an account payee cheque for someone other than the payee? Is there any exception?",
+    "answerable": true,
+    "expected_paras": [
+      "69"
+    ],
+    "required_facts": [
+      "No, in general not for anyone other than the payee",
+      "Exception: customers that are co-operative credit societies, for cheques up to Rs 50,000",
+      "The payees must be constituents (members) of that society"
+    ],
+    "source_quotes": {
+      "69": "collect account payee cheques drawn for an amount not exceeding ₹50,000 to the account of its customers who are co-operative credit societies"
+    }
+  },
+  {
+    "id": 12,
+    "question": "In a cross-border wire transfer, technical limits stop the sender's details from staying with the related domestic transfer. How long must the intermediary bank keep a record of the information it received?",
+    "answerable": true,
+    "expected_paras": [
+      "74(2)(ii)"
+    ],
+    "required_facts": [
+      "At least 5 years"
+    ],
+    "source_quotes": {
+      "74(2)(ii)": "the intermediary bank shall keep a record, for at least five years"
+    }
+  },
+  {
+    "id": 13,
+    "question": "How many proofs of business does a sole proprietary firm need to open an account, and can the bank accept fewer?",
+    "answerable": true,
+    "expected_paras": [
+      "31",
+      "32"
+    ],
+    "required_facts": [
+      "Normally any two of the listed documents",
+      "The bank may accept only one if it is satisfied that two cannot be furnished",
+      "In that case it must do contact point verification"
+    ],
+    "source_quotes": {
+      "31": "obtain any two of the following documents",
+      "32": "accept only one of those documents as proof of business / activity. Provided that the bank undertakes contact point verification"
+    }
+  },
+  {
+    "id": 14,
+    "question": "A customer whose KYC is already complete wants a second account in the same bank. Does the bank have to identify the customer again?",
+    "answerable": true,
+    "expected_paras": [
+      "17(6)"
+    ],
+    "required_facts": [
+      "No fresh CDD is needed to identify the customer"
+    ],
+    "source_quotes": {
+      "17(6)": "there shall be no need for a fresh CDD exercise as far as identification of the customer is concerned"
+    }
+  },
+  {
+    "id": 15,
+    "question": "A bank suspects money laundering, but doing the KYC checks would alert the customer. What should the bank do?",
+    "answerable": true,
+    "expected_paras": [
+      "19"
+    ],
+    "required_facts": [
+      "Not go ahead with the CDD process",
+      "File an STR with FIU-IND instead"
+    ],
+    "source_quotes": {
+      "19": "it shall not pursue the CDD process, and instead file an STR with FIU-IND"
+    }
+  },
+  {
+    "id": 16,
+    "question": "Can the same person be a bank's Principal Officer and its Designated Director?",
+    "answerable": true,
+    "expected_paras": [
+      "14"
+    ],
+    "required_facts": [
+      "No, the Principal Officer cannot be nominated as the Designated Director"
+    ],
+    "source_quotes": {
+      "14": "The bank shall not nominate the Principal Officer as the 'Designated Director'"
+    }
+  },
+  {
+    "id": 17,
+    "question": "If a bank relies on customer checks done by a third party, who is finally responsible, and can the third party be in a high-risk country?",
+    "answerable": true,
+    "expected_paras": [
+      "22"
+    ],
+    "required_facts": [
+      "The bank keeps the ultimate responsibility",
+      "No, the third party must not be based in a high-risk country or jurisdiction"
+    ],
+    "source_quotes": {
+      "22": "The bank will have the ultimate responsibility for customer due diligence"
+    }
+  },
+  {
+    "id": 18,
+    "question": "Where must a bank register the details of a customer that is a non-profit organisation, and how long must it keep the registration records?",
+    "answerable": true,
+    "expected_paras": [
+      "51"
+    ],
+    "required_facts": [
+      "On the DARPAN Portal of NITI Aayog",
+      "For 5 years after the relationship ends or the account is closed, whichever is later"
+    ],
+    "source_quotes": {
+      "51": "for a period of five years after the business relationship between the customer and the bank has ended or the account has been closed, whichever is later"
+    }
+  },
+  {
+    "id": 19,
+    "question": "What minimum balance must a customer keep in a regular savings account under the RBI KYC Directions?",
+    "answerable": false,
+    "expected_paras": [],
+    "required_facts": [
+      "Says that the Directions do not cover this, and gives no amount"
+    ],
+    "source_quotes": {}
+  },
+  {
+    "id": 20,
+    "question": "What interest rate must a bank pay on a Small Account under the RBI KYC Directions?",
+    "answerable": false,
+    "expected_paras": [],
+    "required_facts": [
+      "Says that the Directions do not cover this, and gives no rate"
+    ],
+    "source_quotes": {}
+  }
+]

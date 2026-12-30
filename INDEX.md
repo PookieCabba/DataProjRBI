@@ -93,10 +93,12 @@ SQLite database connection, schema introspection, and synthetic seeding scripts.
 Evaluation question banks, harnesses, stress tests, and generated reports.
 
 - `eval/*_report*.md` - Generated evaluation Markdown reports (17 files)
+- `eval/answer_test_questions.json` - 20 new rules questions with the facts a right answer needs, for the blind answer test.
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
 - `eval/bank/questions.jsonl` - 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
+- `eval/blind_answer_test.py` - Fair test of whole answers: RAG, wiki and NotebookLM on 20 new rules questions, marked blind.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
 - `eval/hybrid_final_questions.json` - Six more rule + data questions, written after V3 was finished, for one fair run of wiki, V2 and V3.
 - `eval/hybrid_fresh_questions.json` - Six new rule + data questions with checked answer keys, written after V2 was finished.
@@ -258,6 +260,7 @@ Pytest unit and integration test suite.
 - `tests/test_anchor_retrieval.py` - Unit tests with fake chunks for anchor-scoped rules follow-up retrieval.
 - `tests/test_api.py` - Pytest suite for FastAPI HTTP endpoints in api.main using TestClient.
 - `tests/test_bank_eval_compare.py` - Unit tests for execution-accuracy comparison logic in eval/run_bank_eval.py.
+- `tests/test_blind_answer_test.py` - Checks the 20 new questions against the RBI text, and the blind marking steps (no real AI calls).
 - `tests/test_build_glossary.py` - Tests for scripts/build_glossary.py, which keeps llm/glossary.md in step with the wiki.
 - `tests/test_cache.py` - Mocked unit and API tests for cache/result_cache.py, cache/sql_cache.py, and cache endpoints.
 - `tests/test_cache_backends.py` - Mocked unit tests for CacheBackend, InMemoryBackend, and fail-open HazelcastBackend.

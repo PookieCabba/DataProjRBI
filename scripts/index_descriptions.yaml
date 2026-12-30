@@ -34,6 +34,9 @@ files:
   eval/router_questions.json: Labeled questions for evaluating chat route classification.
   eval/hybrid_fresh_questions.json: "Six new rule + data questions with checked answer keys, written after V2 was finished."
   eval/hybrid_final_questions.json: "Six more rule + data questions, written after V3 was finished, for one fair run of wiki, V2 and V3."
+  eval/answer_test_questions.json: "20 new rules questions with the facts a right answer needs, for the blind answer test."
+  eval/answer_test/*.json: "Saved answers and marks of the blind answer test."
+  eval/answer_test/*.csv: "Paragraph scores per question from the blind answer test."
   eval/hybrid_questions.json: Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
   eval/bank/questions.jsonl: 310 single-turn bank-analyst NL2SQL evaluation questions with gold SQL.
   eval/bank/conversations.jsonl: 60 three-turn analyst follow-up conversations with gold SQL and result ops.
