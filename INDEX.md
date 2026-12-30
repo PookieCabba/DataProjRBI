@@ -94,6 +94,8 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 
 - `eval/*_report*.md` - Generated evaluation Markdown reports (17 files)
 - `eval/answer_test/answers.json` - Saved answers and marks of the blind answer test.
+- `eval/answer_test/marks_ai.json` - Saved answers and marks of the blind answer test.
+- `eval/answer_test/marks_ai.md` - Blind answer test
 - `eval/answer_test/paragraph_scores.csv` - Paragraph scores per question from the blind answer test.
 - `eval/answer_test/paragraph_scores.md` - Rules Mode Comparison Report
 - `eval/answer_test_questions.json` - 20 new rules questions with the facts a right answer needs, for the blind answer test.
