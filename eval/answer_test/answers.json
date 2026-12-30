@@ -1,0 +1,105 @@
+{
+  "model": "groq / openai/gpt-oss-120b",
+  "answers": {
+    "1": {
+      "rag": "The Directions set a balance ceiling of ₹1 Lakh for the total of all deposit accounts opened via Aadhaar OTP e‑KYC, and a yearly credit ceiling of ₹2 Lakh for the total credits across those accounts, as per the Updated as on November 27, 2026 version.",
+      "wiki": "For deposit accounts opened using Aadhaar OTP‑based e‑KYC in a non‑face‑to‑face mode, the aggregate balance across all such deposit accounts of the customer must not exceed ₹1,00,000, and the aggregate of all credits in a financial year across all such deposit accounts must not exceed ₹2,00,000.",
+      "notebook": "For deposit accounts opened using Aadhaar OTP-based e-KYC in non-face-to-face mode, the RBI KYC Directions specify the following limits:\n\n- Aggregate Balance Limit: The aggregate balance across all deposit accounts of the customer shall not exceed Rupees One Lakh [Para 25(3), p. 30-31] [Para 25(4), p. 31]. If the balance exceeds this threshold, the bank must cease the account's operation until Customer Due Diligence (CDD) is completed [Para 25(3), p. 30-31].\n- Yearly Credit Limit: The aggregate of all credits in a financial year, across all deposit accounts taken together, shall not exceed Rupees Two Lakh [Para 25(4), p. 31]."
+    },
+    "2": {
+      "rag": "The bank must obtain the senior management’s approval to continue the business relationship when an existing customer or the beneficial owner of an existing account subsequently becomes a PEP.",
+      "wiki": "The bank must obtain senior management approval to continue the business relationship when an existing customer or beneficial owner subsequently becomes a Politically Exposed Person (PEP).",
+      "notebook": "If an existing customer or the beneficial owner of an existing account subsequently becomes a Politically Exposed Person (PEP), the bank must obtain senior management's approval to continue the business relationship [Para 45, p. 47-48]."
+    },
+    "3": {
+      "rag": "During the 30‑day period pending address verification, the account may receive foreign remittances not exceeding USD 1,000 or equivalent and withdrawals are capped at ₹50,000 in aggregate [Para 48, p. 49-50].",
+      "wiki": "Until the local address is verified (within the 30‑day period), the bank must cap foreign remittances into the account at USD 1,000 (or equivalent) and limit the total withdrawals made from those remittances to ₹50,000.",
+      "notebook": "Pending verification of the local address for a foreign student's NRO account during the initial 30-day period, the account is subject to the following limits:\n\n- Foreign Remittances: Foreign remittances credited into the account shall not exceed USD 1,000 or equivalent [Para 48, p. 49-50].\n- Aggregate Withdrawals: Total aggregate withdrawals are capped at ₹50,000 during the 30-day period [Para 48, p. 49-50].\n\nAdditionally, the bank must obtain a declaration regarding the local address within 30 days of opening the account and perform verification [Para 48, p. 49-50]."
+    },
+    "4": {
+      "rag": "The bank must refuse payment if the cheque, draft, pay order or banker’s cheque is presented beyond three months from its date [Para 67, p. 63-64].",
+      "wiki": "The provided reference pages do not contain information on the maximum age of a cheque or demand draft before a bank must refuse to pay it.",
+      "notebook": "A bank must not make payment on cheques, drafts, pay orders, or banker’s cheques if the customer presents them beyond the period of three months from the date of such instruments [Para 67, p. 63-64]."
+    },
+    "5": {
+      "rag": "No. Any remittance of funds by way of demand draft for a value of ₹50,000 and above shall be effected by debit to the customer’s account or against cheques and not against cash payment. [Para 75, p. 72]",
+      "wiki": "The provided reference pages do not contain information on whether a customer can pay cash for a demand draft of Rs 60,000.",
+      "notebook": "No. Under paragraph 75(1) of the Directions, any remittance of funds by way of demand draft for a value of ₹50,000 and above must be effected by debit to the customer's account or against cheques, and not against cash payment [Para 75, p. 72]. Because Rs 60,000 exceeds the threshold of ₹50,000, cash payment is not permitted [Para 75, p. 72]."
+    },
+    "6": {
+      "rag": "The bank shall ensure that the XML file or QR code generation date is not older than three working days from the date of carrying out V-CIP [Para 27(2)(viii), p. 34].",
+      "wiki": "The provided reference pages do not contain information on how recent a customer's Aadhaar XML file or QR code must be for a video KYC call.",
+      "notebook": "During a Video-based Customer Identification Process (V-CIP), when conducting offline verification of Aadhaar using an XML file or Aadhaar Secure QR Code, the bank must ensure that the XML file or QR code generation date is not older than three working days from the date of carrying out the V-CIP [Para 27(2)(viii), p. 34]. \n\nAdditionally, if the entire process cannot be completed at one go, the bank must undertake the video process of the V-CIP within three working days of downloading or obtaining the identification information [Para 27(2)(ix), p. 34]."
+    },
+    "7": {
+      "rag": "The customer must submit the updated documents to the bank within 30 days of the update for the purpose of updating the bank’s records [Para 42(6), p. 45].",
+      "wiki": "The provided reference pages do not specify a timeframe within which a customer must provide updated KYC documents to the bank after a change.",
+      "notebook": "If there is any update in the documents submitted by the customer at the time of establishment of a business or account-based relationship and thereafter, the customer must submit the updated documents to the bank within 30 days of the update for the purpose of updating the records at the bank's end [Para 42(6), p. 45]."
+    },
+    "8": {
+      "rag": "The bank shall not require CDD of all the members of an SHG while opening the savings bank account; it must complete CDD for all the office bearers, and may do CDD for all members when credit linking is done. [Para 47, p. 49]",
+      "wiki": "When a Self Help Group (SHG) opens a savings bank account, the bank is required to conduct Customer Due Diligence (CDD) only on all the office bearers of the SHG; it is not required to conduct CDD on every individual member of the SHG at the time of account opening.",
+      "notebook": "When a Self Help Group (SHG) opens a savings bank account, the bank is not required to undertake Customer Due Diligence (CDD) for all members of the SHG [Para 47, p. 49]. Instead, carrying out CDD for all the office bearers of the SHG suffices [Para 47, p. 49]. \n\n*(The bank may undertake CDD of all members of the SHG at the time of credit linking [Para 47, p. 49].)*"
+    },
+    "9": {
+      "rag": "The bank must check the UNSCR 1718 sanctions list daily for any changes [Para 58, p. 58].",
+      "wiki": "A bank must verify the UNSCR 1718 DPRK Sanctions List every day.",
+      "notebook": "A bank must verify the \"UNSCR 1718 Sanctions List of Designated Individuals and Entities\" every day to take into account any modifications to the list in terms of additions, deletions, or other changes [Para 58, p. 58]."
+    },
+    "10": {
+      "rag": "The bank shall remove the debit hold on the 31st day after the date of reference by the jurisdictional police authority, provided it is satisfied with the EDD, if no direction or instruction requiring continuation of the debit hold is received within 30 calendar days [Para 68(8), p. 65].",
+      "wiki": "If no statutory direction requiring continuation of the debit hold is received within 30 calendar days from the reference to the Jurisdictional Police Authority, the bank must remove the debit hold on the 31st day, provided it is satisfied with the Enhanced Due Diligence (EDD) outcome; otherwise the hold continues under the inoperative‑account instructions in the RBI Directions.",
+      "notebook": "If no direction or instruction specifically requiring continuation of the debit hold is received from the jurisdictional police authority (or any other competent authority) within 30 calendar days from the date of reference to such authority, the bank must remove the debit hold on the 31st day, provided it is satisfied with the Enhanced Due Diligence (EDD) [Para 68(8), p. 65]. \n\nIf the bank is not satisfied with the EDD, it shall continue the debit hold [Para 68(8), p. 65]."
+    },
+    "11": {
+      "rag": "No, a bank cannot collect an account payee cheque for anyone other than the payee, except that it may collect cheques up to ₹50,000 for co‑operative credit society customers when the payees are the societies' constituents, as per the Updated as on November 27, 2026 version.",
+      "wiki": "The provided pages do not contain information on whether a bank may collect an account payee cheque for someone other than the payee or any exceptions.",
+      "notebook": "No, a bank shall not collect account payee cheques for any person other than the payee constituent [Para 69, p. 66]. \n\nHowever, as an exception, a bank may, at its option, collect account payee cheques drawn for an amount not exceeding ₹50,000 to the account of its customers that are co-operative credit societies, provided that the payees of such cheques are constituents of those co-operative credit societies [Para 69, p. 66]."
+    },
+    "12": {
+      "rag": "The intermediary bank must retain the received information for at least five years [Para 74(2)(ii)(b), p. 70].",
+      "wiki": "The intermediary bank must retain the cross‑border wire‑transfer information it received for at least 5 years when technical limits prevent it from forwarding the information to the domestic side.",
+      "notebook": "Where technical limitations prevent the required originator or beneficiary information accompanying a cross-border wire transfer from remaining with a related domestic wire transfer, the intermediary bank must keep a record of all the information received from the ordering financial institution or another intermediary bank for at least five years [Para 74(2)(ii), p. 70]."
+    },
+    "13": {
+      "rag": "A sole proprietary firm must normally provide two proofs of business, but the bank may accept only one if it verifies the business through contact‑point verification and other required information [Para 31, p. 37-38; Para 32, p. 38].",
+      "wiki": "A sole proprietary firm must provide any two of the listed business/activity proof documents when opening an account. However, if the bank is satisfied that obtaining two documents is not possible, it may, at its discretion, accept only one document provided it carries out contact‑point verification, gathers any additional information needed to establish the firm’s existence, and confirms the business activity from the firm’s address.",
+      "notebook": "To open an account for a sole proprietary firm, the bank shall obtain any two documents (or equivalent e-documents) as proof of business or activity in the name of the firm [Para 30, p. 37] [Para 31, p. 37-38] [Para 32, p. 38].\n\nYes, the bank can accept fewer [Para 31, p. 37-38] [Para 32, p. 38]. If the bank is satisfied that it is not possible to furnish two such documents, it may, at its discretion, accept only one of those documents as proof of business or activity [Para 32, p. 38].\n\nThis is permitted provided that the bank undertakes contact point verification, collects such other information and clarifications as would be required to establish the existence of the firm, and confirms and satisfies itself that it has verified the business activity from the address of the proprietary concern [Para 32, p. 38]."
+    },
+    "14": {
+      "rag": "No. The Directions state that if an existing KYC‑compliant customer wishes to open another account or avail any other product or service from the same bank, there shall be no need for a fresh CDD exercise as far as identification of the customer is concerned [Para 17(6), p. 21].",
+      "wiki": "The provided pages do not contain information on whether a bank must re‑identify a customer who already has completed KYC when opening a second account with the same bank.",
+      "notebook": "No, the bank does not have to perform a fresh Customer Due Diligence (CDD) exercise to identify the customer [Para 17(6), p. 21].\n\nUnder the Reserve Bank of India (RBI) KYC Directions, CDD procedures are applied at the Unique Customer Identification Code (UCIC) level [Para 17(6), p. 21]. Consequently, if an existing KYC-compliant customer of a bank wishes to open another account or avail of any other product or service from the same bank, there is no need for a fresh CDD exercise as far as identification of the customer is concerned [Para 17(6), p. 21]."
+    },
+    "15": {
+      "rag": "The bank shall not pursue the CDD process and instead file an STR with FIU-IND. [Para 19, p. 22]",
+      "wiki": "The provided pages do not cover guidance on how a bank should proceed when it suspects money laundering but wants to avoid alerting the customer while conducting KYC checks.",
+      "notebook": "Where a bank forms a suspicion of money laundering or terrorist financing and reasonably believes that performing the Customer Due Diligence (CDD) process will tip off the customer, it shall not pursue the CDD process [Para 19, p. 22]. Instead, the bank must file a Suspicious Transaction Report (STR) with FIU-IND [Para 19, p. 22]."
+    },
+    "16": {
+      "rag": "No. The Directions state that the bank shall not nominate the Principal Officer as the 'Designated Director' [Para 14(3), p. 20].",
+      "wiki": "No. The bank must not nominate the Principal Officer as the Designated Director.",
+      "notebook": "No, the same person cannot be a bank's Principal Officer and its Designated Director [Para 15, p. 20]. \n\nAccording to the RBI KYC Directions, the bank shall not nominate the Principal Officer as the 'Designated Director' [Para 15, p. 20]."
+    },
+    "17": {
+      "rag": "The bank retains ultimate responsibility for the due diligence, and the third party must not be based in a high‑risk country.",
+      "wiki": "The bank retains the ultimate responsibility for Customer Due Diligence and any enhanced due‑diligence measures, even when it relies on a third‑party’s CDD. The bank must also ensure that the third party is not based in a country or jurisdiction assessed as high‑risk.",
+      "notebook": "When a bank relies on customer due diligence (CDD) performed by a third party:\n\n- Final Responsibility: The bank retains the ultimate responsibility for customer due diligence and for undertaking enhanced due diligence measures, as applicable [Para 22, p. 24-25].\n- High-Risk Jurisdiction: No, the third party cannot be located in a high-risk country. The bank must explicitly ensure that the third party is not based in a country or jurisdiction assessed as high-risk [Para 22, p. 24-25]."
+    },
+    "18": {
+      "rag": "The bank must register the details of a non‑profit organisation on the DARPAN Portal of NITI Aayog and keep the registration records for five years after the relationship ends or the account is closed, whichever is later.",
+      "wiki": "The bank must register the details of a non‑profit organisation on the DARPAN Portal of NITI Aayog, and must retain those registration records for five years after the business relationship ends or the account is closed, whichever is later.",
+      "notebook": "For a customer that is a non-profit organisation, a bank must register the details of the customer on the DARPAN Portal of NITI Aayog (and if the customer is not registered, the bank must register the details on the DARPAN Portal) [Para 51, p. 54].\n\nThe bank must maintain these registration records for a period of five years after the business relationship between the customer and the bank has ended or the account has been closed, whichever is later [Para 51, p. 54]."
+    },
+    "19": {
+      "rag": "The Directions do not give a direct answer to this. Closest related sections:\n- Para 28(3) (p. 36): A. CDD Procedure in case of Individuals — (3) the balance at any point of time does not exceed ₹50,000. Provided that the bank shall not consider this limit on balance when making deposits through Government grants, welfare benefits and payment against procurements.\n- Para 28(4)(ix) (p. 37): A. CDD Procedure in case of Individuals — (ix) The bank shall not allow foreign remittance to be credited into the account unless it fully establishes the identity of the customer as per paragraph 23 or paragraphs 26 and 27. Provided that if the bank renders any account ineligible for bei...\n- Para 28(4)(iv) (p. 36): A. CDD Procedure in case of Individuals — (iv) The bank shall ensure that the stipulated monthly and annual limits on aggregate of transactions and balance requirements in such accounts are not breached, before it allows a transaction to take place.",
+      "wiki": "The provided pages do not contain information on the minimum balance required for a regular savings account under the RBI KYC Directions.",
+      "notebook": "The Directions do not specify this."
+    },
+    "20": {
+      "rag": "The Directions do not give a direct answer to this. Closest related sections:\n- Para 28(4)(ix) (p. 37): A. CDD Procedure in case of Individuals — (ix) The bank shall not allow foreign remittance to be credited into the account unless it fully establishes the identity of the customer as per paragraph 23 or paragraphs 26 and 27. Provided that if the bank renders any account ineligible for bei...\n- Para 28(4)(iv) (p. 36): A. CDD Procedure in case of Individuals — (iv) The bank shall ensure that the stipulated monthly and annual limits on aggregate of transactions and balance requirements in such accounts are not breached, before it allows a transaction to take place.\n- Para 28(4)(iii) (p. 36): A. CDD Procedure in case of Individuals — (iii) The bank shall open such accounts only at Core Banking Solution (CBS) linked branches or in a branch where it is possible to manually monitor and ensure that it does not credit foreign remittances to the account.",
+      "wiki": "The provided pages do not contain any information regarding the interest rate that must be paid on a Small Account under the RBI KYC Directions.",
+      "notebook": "The Directions do not specify this."
+    }
+  }
+}

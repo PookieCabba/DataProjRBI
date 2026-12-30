@@ -93,6 +93,9 @@ SQLite database connection, schema introspection, and synthetic seeding scripts.
 Evaluation question banks, harnesses, stress tests, and generated reports.
 
 - `eval/*_report*.md` - Generated evaluation Markdown reports (17 files)
+- `eval/answer_test/answers.json` - Saved answers and marks of the blind answer test.
+- `eval/answer_test/paragraph_scores.csv` - Paragraph scores per question from the blind answer test.
+- `eval/answer_test/paragraph_scores.md` - Rules Mode Comparison Report
 - `eval/answer_test_questions.json` - 20 new rules questions with the facts a right answer needs, for the blind answer test.
 - `eval/bank/README.md` - NL2SQL Evaluation Question Bank
 - `eval/bank/conversations.jsonl` - 60 three-turn analyst follow-up conversations with gold SQL and result ops.
