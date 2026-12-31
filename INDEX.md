@@ -108,6 +108,10 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/blind_answer_test.py` - Fair test of whole answers: RAG, wiki and NotebookLM on 20 new rules questions, marked blind.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
 - `eval/find_rate_limit.py` - Find how many calls per minute NVIDIA allows for Nemotron: tiny calls, a little faster each minute.
+- `eval/gemini/rules.csv` - No description yet
+- `eval/gemini/rules.md` - Rules Mode Comparison Report
+- `eval/gemini/set3_wiki.md` - Hybrid Evaluation Report
+- `eval/gemini/sql_dev.md` - Bank Evaluation Report
 - `eval/hybrid_final_questions.json` - Six more rule + data questions, written after V3 was finished, for one fair run of wiki, V2 and V3.
 - `eval/hybrid_fresh_questions.json` - Six new rule + data questions with checked answer keys, written after V2 was finished.
 - `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
