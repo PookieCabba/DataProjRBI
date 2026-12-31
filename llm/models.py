@@ -33,18 +33,20 @@ MODELS = {
     )
 }
 
-# Steps where a mistake changes the answer use the model with the best test scores first.
-_CAREFUL = ("groq", "gemini-flash", "nvidia", "gemini-lite")
-# Short, easy steps use a light model first, which saves the calls of the best one.
+# Order by our test scores of 31 Dec 2026. Groq is slightly better at SQL (61 of 62, Flash-Lite 60).
+_SQL = ("groq", "gemini-lite", "nvidia", "gemini-flash")
+# Flash-Lite is level with Groq on these steps and has 5 times the free calls per day.
+_RULES = ("gemini-lite", "groq", "nvidia", "gemini-flash")
+# Short, easy steps keep Groq's few calls for the SQL. Gemini Flash is last: 20 calls a day, and slow.
 _LIGHT = ("gemini-lite", "nvidia", "groq", "gemini-flash")
 
 _ORDER = {
-    "sort": _CAREFUL,  # Decide what kind of question it is.
+    "sort": _RULES,  # Decide what kind of question it is.
+    "rules": _RULES,  # Answer from the RBI Directions.
+    "rules_data": _RULES,  # Turn an RBI rule into a question for the table.
+    "sql": _SQL,  # Write the SQL query.
     "explain": _LIGHT,  # Put the result table into words.
     "chart": _LIGHT,  # Choose a chart.
-    "sql": _CAREFUL,  # Write the SQL query.
-    "rules": _CAREFUL,  # Answer from the RBI Directions.
-    "rules_data": _CAREFUL,  # Turn an RBI rule into a question for the table.
 }
 
 
@@ -61,7 +63,7 @@ def available() -> list[Model]:
 def candidates(cfg: Config) -> list[Config]:
     """Return one configuration per usable model: the user's choice first, then the best for the step."""
     usable = {m.provider for m in available()}
-    order = [cfg.llm_choice, *_ORDER.get(cfg.llm_task, _CAREFUL)]
+    order = [cfg.llm_choice, *_ORDER.get(cfg.llm_task, _RULES)]
     return [
         replace(
             cfg,

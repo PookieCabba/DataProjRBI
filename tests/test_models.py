@@ -56,7 +56,8 @@ def _names(cfg):
 
 
 def test_each_step_has_its_own_first_model(cfg):
-    assert _names(models.for_task(cfg, "sql")) == ["groq", "gemini-flash", "nvidia", "gemini-lite"]
+    assert _names(models.for_task(cfg, "sql")) == ["groq", "gemini-lite", "nvidia", "gemini-flash"]
+    assert _names(models.for_task(cfg, "rules")) == ["gemini-lite", "groq", "nvidia", "gemini-flash"]
     assert _names(models.for_task(cfg, "chart")) == ["gemini-lite", "nvidia", "groq", "gemini-flash"]
     assert models.for_task(None, "sql") is None
 
@@ -84,7 +85,7 @@ def test_a_model_short_of_tokens_this_minute_is_skipped(cfg, asked, tmp_path):
         "groq", {"x-ratelimit-remaining-tokens": "500", "x-ratelimit-limit-tokens": "8000"}
     )
     generate("s", "u" * 4000, config=models.for_task(cfg, "sql"), log_path=tmp_path / "log.jsonl")
-    assert asked[0] == ["gemini-3.8-flash"]
+    assert asked[0] == ["gemini-3.5-flash-lite"]
 
 
 def test_gemini_limits_are_read(cfg, asked):
