@@ -368,11 +368,12 @@ def _call_chat_api(
         "Content-Type": "application/json",
     }
 
+    timeout_seconds = config.llm_timeout_seconds or service.timeout_seconds
     resp = httpx.post(
         service.url,
         headers=headers,
         json=payload,
-        timeout=service.timeout_seconds,
+        timeout=timeout_seconds,
     )
     _record_groq_headers(getattr(resp, "headers", None))
 
@@ -387,7 +388,7 @@ def _call_chat_api(
             service.url,
             headers=headers,
             json=payload,
-            timeout=service.timeout_seconds,
+            timeout=timeout_seconds,
         )
         _record_groq_headers(getattr(resp, "headers", None))
 
@@ -520,6 +521,8 @@ def _rest_seconds(exc: Exception) -> float:
         return switcher.LONG_REST_SECONDS
     if isinstance(exc, LLMRateLimitError) and (exc.retry_after or 0) > MAX_429_WAIT_SECONDS:
         return switcher.LONG_REST_SECONDS
+    if isinstance(exc, httpx.TimeoutException):
+        return switcher.SLOW_REST_SECONDS
     return switcher.SHORT_REST_SECONDS
 
 
@@ -627,7 +630,8 @@ def _generate_with(
             raise
         except Exception as exc:
             last_exc = exc
-            if quick or not _is_retryable_error(exc) or attempt_idx >= (MAX_ATTEMPTS - 1):
+            too_slow = cfg.llm_timeout_seconds is not None and isinstance(exc, httpx.TimeoutException)
+            if quick or too_slow or not _is_retryable_error(exc) or attempt_idx >= (MAX_ATTEMPTS - 1):
                 raise
             time.sleep(BACKOFF_SECONDS * (2**attempt_idx))
 

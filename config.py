@@ -53,6 +53,7 @@ class Config:
     llm_backup_model: str = ""
     llm_backup_reasoning_effort: str | None = None
     llm_switch_reserve: int = 5
+    llm_timeout_seconds: float | None = None
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:

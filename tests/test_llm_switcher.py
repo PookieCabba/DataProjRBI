@@ -34,6 +34,7 @@ class Services:
         self.replies: dict[str, list] = {"groq": [], "nvidia": []}
         self.asked: list[str] = []
         self.sent: list[dict] = []
+        self.timeouts: list[float] = []
         self.waits: list[float] = []
         self.now = 1000.0
 
@@ -41,6 +42,7 @@ class Services:
         name = "groq" if "groq" in url else "nvidia"
         self.asked.append(name)
         self.sent.append(json)
+        self.timeouts.append(timeout)
         reply = self.replies[name].pop(0) if self.replies[name] else _ok()
         if isinstance(reply, Exception):
             raise reply
@@ -93,7 +95,7 @@ def test_switches_before_the_limit_and_comes_back(fake):
         (_error(429, "Please try again in 14m24s"), switcher.LONG_REST_SECONDS),
         (_error(401, "bad key"), switcher.LONG_REST_SECONDS),
         (_error(503), switcher.SHORT_REST_SECONDS),
-        (httpx.ConnectTimeout("slow"), switcher.SHORT_REST_SECONDS),
+        (httpx.ReadTimeout("slow"), switcher.SLOW_REST_SECONDS),
     ],
 )
 def test_an_error_is_hidden_by_the_backup(fake, problem, rest_seconds):
@@ -116,6 +118,23 @@ def test_the_reserve_is_used_when_the_backup_fails(fake):
     fake.ask()
     assert fake.ask() == "OK"
     assert fake.asked == ["groq", "nvidia", "groq"]
+
+
+def test_a_stuck_backup_is_not_asked_again_at_once(fake):
+    fake.replies["groq"] = [_ok(left=99), _ok(left=98), _ok(left=97)]
+    fake.replies["nvidia"] = [httpx.ReadTimeout("slow")]
+    switcher.rest("groq", switcher.LONG_REST_SECONDS, "test", on_reserve=True)
+    assert [fake.ask() for _ in range(3)] == ["OK"] * 3
+    assert fake.asked == ["nvidia", "groq", "groq", "groq"]
+    assert set(fake.timeouts) == {switcher.SWITCH_TIMEOUT_SECONDS}
+
+
+def test_two_stuck_services_give_an_error_without_retries(fake):
+    fake.replies["groq"] = [httpx.ReadTimeout("slow")]
+    fake.replies["nvidia"] = [httpx.ReadTimeout("slow")]
+    with pytest.raises(httpx.ReadTimeout):
+        fake.ask()
+    assert fake.asked == ["groq", "nvidia"]
 
 
 def test_an_error_is_shown_only_when_both_services_fail(fake):
