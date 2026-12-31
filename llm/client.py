@@ -18,7 +18,7 @@ from google.genai import errors, types
 import httpx
 
 from config import Config, load_config
-from llm import switcher
+from llm import switcher, usage_meter
 
 logger = logging.getLogger(__name__)
 
@@ -393,6 +393,7 @@ def _call_chat_api(
         _record_groq_headers(getattr(resp, "headers", None))
 
     _record_requests_left(config.llm_provider, getattr(resp, "headers", None))
+    usage_meter.note_headers(config.llm_provider, getattr(resp, "headers", None))
 
     if resp.status_code in (401, 403):
         raise LLMConfigError(
@@ -423,6 +424,7 @@ def _call_chat_api(
         c_tok = int(usage.get("completion_tokens") or 0)
         t_tok = int(usage.get("total_tokens") or (p_tok + c_tok))
         record_usage(p_tok, c_tok, t_tok)
+        usage_meter.note_answer(config.llm_provider, t_tok)
 
     choices = data.get("choices") or []
     first = choices[0] if choices else {}

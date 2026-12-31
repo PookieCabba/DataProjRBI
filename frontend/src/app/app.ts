@@ -16,6 +16,7 @@ import { QuestionFormComponent } from './components/question-form/question-form'
 import { ResultsTableComponent } from './components/results-table/results-table';
 import { SchemaPanelComponent } from './components/schema-panel/schema-panel';
 import { SqlPanelComponent } from './components/sql-panel/sql-panel';
+import { UsageBarComponent } from './components/usage-bar/usage-bar';
 import { AskResponse } from './models/api.models';
 import { ApiService } from './services/api.service';
 
@@ -43,6 +44,7 @@ function createSessionId(): string {
     HistorySidebarComponent,
     SchemaPanelComponent,
     ChatPageComponent,
+    UsageBarComponent,
   ],
   selector: 'app-root',
   styleUrl: './app.scss',

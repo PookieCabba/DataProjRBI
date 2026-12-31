@@ -24,6 +24,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
+    httpMock.expectOne('/api/usage').flush({ services: [] });
     httpMock.expectOne('/api/health').flush({ status: 'ok' });
     httpMock.expectOne('/api/schema').flush({ schema_text: 'TABLE customers (id TEXT)' });
 

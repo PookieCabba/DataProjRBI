@@ -79,6 +79,21 @@ export interface SaveToWikiResponse {
   title: string;
 }
 
+export interface ServiceUsage {
+  name: string;
+  in_use: boolean;
+  calls_left: number | null;
+  calls_limit: number | null;
+  tokens_left: number | null;
+  tokens_limit: number | null;
+  calls_made: number;
+  tokens_used: number;
+}
+
+export interface UsageResponse {
+  services: ServiceUsage[];
+}
+
 export interface ChatResetResponse {
   status: string;
   session_id: string;

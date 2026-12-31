@@ -23,7 +23,8 @@ from chat import orchestrator, sessions
 from chat.wiki_fileback import WikiSaveError, save_answer_page
 from config import load_config
 from db.schema import get_schema_text
-from llm.switcher import set_switching
+from llm import usage_meter
+from llm.switcher import services_to_try, set_switching
 from pipeline.run import Result, answer_question
 
 MAX_REQUEST_BYTES = 16_384
@@ -83,6 +84,9 @@ async def request_guards_middleware(request: Request, call_next: Any) -> Any:
                 )
         except ValueError:
             pass
+
+    if request.url.path == "/api/usage":  # Only reads saved numbers, so it is not counted.
+        return await call_next(request)
 
     client_ip = request.client.host if request.client else "unknown"
     now = time.monotonic()
@@ -234,6 +238,19 @@ def _serialize_result(result: Result, max_rows: int) -> dict[str, Any]:
 def health() -> dict[str, str]:
     """Return service health status."""
     return {"status": "ok"}
+
+
+@app.get("/api/usage")
+def usage() -> dict[str, Any]:
+    """Return the calls and tokens left and used for each AI service, main service first."""
+    cfg = load_config()
+    in_use = services_to_try(cfg)[0].llm_provider
+    names = [name for name in (cfg.llm_provider, cfg.llm_backup_provider) if name]
+    return {
+        "services": [
+            {"name": name, "in_use": name == in_use, **usage_meter.summary(name)} for name in names
+        ]
+    }
 
 
 @app.get("/api/schema")

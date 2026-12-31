@@ -198,6 +198,10 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/components/sql-panel/sql-panel.html` - Template for the generated SQL code panel.
 - `frontend/src/app/components/sql-panel/sql-panel.scss` - Styles for the generated SQL code panel.
 - `frontend/src/app/components/sql-panel/sql-panel.ts` - Component displaying the generated SQLite query with copy support.
+- `frontend/src/app/components/usage-bar/usage-bar.html` - Template for the AI calls and tokens left, one line per AI service.
+- `frontend/src/app/components/usage-bar/usage-bar.scss` - Styles for the AI calls and tokens left in the toolbar.
+- `frontend/src/app/components/usage-bar/usage-bar.spec.ts` - Angular unit test spec file for UsageBarComponent.
+- `frontend/src/app/components/usage-bar/usage-bar.ts` - Toolbar panel showing the AI calls and tokens left for each AI service.
 - `frontend/src/app/models/api.models.ts` - TypeScript interfaces for backend chat, query, citation, and schema API payloads.
 - `frontend/src/app/services/api.service.ts` - Angular HTTP service communicating with FastAPI chat, query, and schema endpoints.
 - `frontend/src/app/utils/csv-export.spec.ts` - Angular unit test spec file.
@@ -218,6 +222,7 @@ Swappable LLM client, prompt templates, and banking SQL glossary.
 - `llm/glossary.md` - Banking Term Glossary (`customer` table, SQLite)
 - `llm/prompts.py` - Prompt templates for SQL generation and result explanation.
 - `llm/switcher.py` - Decides which AI service to use next, so that one service's limit never stops the app.
+- `llm/usage_meter.py` - Remembers what each AI service says is left, and what this app has used since it started.
 
 ## pipeline
 
@@ -306,6 +311,7 @@ Pytest unit and integration test suite.
 - `tests/test_sql_guardrails.py` - Guardrail tests: system tables in subqueries are rejected and the row cap cannot be bypassed.
 - `tests/test_stress_fixes.py` - Unit tests for stress runner config/key checks, early stop, pacing, usage tokens, and late follow-ups.
 - `tests/test_stress_smoke.py` - Smoke test for eval/stress/run_stress.py on scenario (a) with 10 mock turns.
+- `tests/test_usage_meter.py` - The app shows how many AI calls and tokens are left.
 - `tests/test_validator_and_execution.py` - Pytest suite for SQL validation, read-only execution, and retry orchestration.
 - `tests/test_wiki_answerer.py` - Tests for chat/wiki_answerer.py, RULES_MODE config, and token breakdown accounting.
 - `tests/test_wiki_fileback.py` - Tests for filing chat answers back into the wiki (chat/wiki_fileback.py and /api/wiki/save).

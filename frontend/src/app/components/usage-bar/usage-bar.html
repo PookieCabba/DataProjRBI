@@ -1,0 +1,23 @@
+<!-- Template for the AI calls and tokens left, one line per AI service. -->
+@for (service of services(); track service.name) {
+  <div class="usage-line" [class.in-use]="service.in_use">
+    <span class="usage-name">{{ label(service.name) }}{{ service.in_use ? ' (in use)' : '' }}</span>
+    @if (service.calls_left !== null) {
+      <span>
+        {{ service.calls_left | number }}@if (service.calls_limit !== null) {<ng-container> of {{ service.calls_limit | number }}</ng-container>} calls left today
+      </span>
+      @if (service.tokens_left !== null) {
+        <span>
+          {{ service.tokens_left | number }}@if (service.tokens_limit !== null) {<ng-container> of {{ service.tokens_limit | number }}</ng-container>} tokens left this minute
+        </span>
+      }
+    } @else if (service.calls_made > 0) {
+      <span>limit not reported</span>
+    }
+    @if (service.calls_made > 0) {
+      <span>used {{ service.calls_made | number }} calls, {{ service.tokens_used | number }} tokens</span>
+    } @else {
+      <span>not used yet</span>
+    }
+  </div>
+}
