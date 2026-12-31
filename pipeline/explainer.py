@@ -59,9 +59,10 @@ def explain(
         sql=sql,
         summary_text=summary_text,
     )
-    return generate(
+    reply = generate(
         system_prompt=EXPLAINER_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.2,
         config=cfg,
     )
+    return reply.replace("**", "")  # The app shows plain text, so bold marks would appear as stars.

@@ -286,6 +286,7 @@ Pytest unit and integration test suite.
 - `tests/test_hybrid_eval.py` - Mock-LLM pytest suite for Step 2D-2 (eval/hybrid_questions.json & eval/run_hybrid_eval.py).
 - `tests/test_hybrid_fresh_questions.py` - Checks the answer keys of the two unseen question sets (rule + data questions F01-F06 and G01-G06).
 - `tests/test_hybrid_prompt_rules.py` - The hybrid rule-extraction prompt keeps breakdowns, uses flag columns, and nulls data_question when data is missing.
+- `tests/test_hybrid_years.py` - A year in the user's question must reach the data check, or no count is shown.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_llm_switcher.py` - The web app moves to the backup AI service before the main one runs out.

@@ -33,6 +33,10 @@ logger = logging.getLogger(__name__)
 _SAMPLES_SUFFIX_RE = re.compile(r"\s*\|\s*Samples:.*$", re.MULTILINE)
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 _NUMERIC_TOKEN_RE = re.compile(r"\b\d+(?:\.\d+)?\b")
+# A year in the user's question, but not an amount ("Rs 2000") or the title "KYC Directions, 2025".
+_ASKED_YEAR_RE = re.compile(
+    r"(?<!rs )(?<!rs\. )(?<!\u20b9)(?<!directions )(?<!directions, )\b((?:19|20)\d{2})\b(?!,\d)", re.IGNORECASE
+)
 _SCHEMA_COL_RE = re.compile(r"^\s*-\s+([A-Z0-9_]+)\s*\(", re.MULTILINE)
 
 # Common banking/KYC attributes that are absent from the customer table, used for
@@ -387,6 +391,14 @@ def find_missing_numeric_params(
     return missing
 
 
+def find_missing_years(question: str, data_question: str | None) -> list[str]:
+    """Return the years the user asked about that ``data_question`` does not mention."""
+    if not data_question:
+        return []
+    years = dict.fromkeys(_ASKED_YEAR_RE.findall(question))
+    return [year for year in years if year not in data_question]
+
+
 def detect_missing_schema_columns(
     question: str,
     schema_no_samples: str,
@@ -544,12 +556,26 @@ def run_hybrid(
 
     extracted = _parse_extraction_json(raw_extraction, chunks_used)
 
-    # Validate that every numeric parameter in rules appears in data_question; else retry once.
+    # Validate that every numeric parameter in rules, and every year the user asked about,
+    # appears in data_question; else retry once.
     if extracted["coverage"] != "none" and extracted["data_question"]:
         missing_nums = find_missing_numeric_params(
             extracted["rules"], extracted["data_question"]
         )
-        if missing_nums:
+        missing_years = find_missing_years(standalone_question, extracted["data_question"])
+        if missing_years:
+            retry_user_prompt = (
+                f"{user_prompt}\n\n"
+                "Validation feedback: The user asked about the year(s) "
+                f"{', '.join(missing_years)}, but your `data_question` does not mention them. "
+                "Rewrite `data_question` so it asks about exactly that year. A year that the user names is "
+                "allowed as a calendar period. If the question is about when something falls due, describe "
+                "the due date as the date column plus the interval from the rule, for example "
+                "\"How many customers with RISK_CATEGORY M have a due date (LAST_KYC_UPDATE_DATE plus 8 years) "
+                "in the year 2031?\". Keep the user's ask type and every numeric parameter from `rules` that "
+                "applies. Return ONLY the corrected JSON object:"
+            )
+        elif missing_nums:
             retry_user_prompt = (
                 f"{user_prompt}\n\n"
                 "Validation feedback: Your previous JSON omitted the following numeric parameter(s) "
@@ -559,6 +585,7 @@ def run_hybrid(
                 "user's ask type (list with UCIC and CUSTOMER_NAME for which/list/show; count for how many). "
                 "Return ONLY the corrected JSON object:"
             )
+        if missing_years or missing_nums:
             try:
                 raw_retry = call_with_single_retry(
                     generate,
@@ -573,6 +600,16 @@ def run_hybrid(
                     extracted = retried
             except Exception as exc:
                 logger.warning("Rule extraction numeric-param retry failed: %s", exc)
+
+    # A count for the wrong period is worse than no count.
+    still_missing = find_missing_years(standalone_question, extracted["data_question"])
+    if still_missing and extracted["coverage"] != "none":
+        extracted["data_question"] = None
+        extracted["coverage"] = "partial"
+        extracted["missing_data"] = [
+            *extracted["missing_data"],
+            f"The data check for {', '.join(still_missing)} could not be written, so no count is shown.",
+        ]
 
     if extracted["coverage"] == "none":
         related_sections = _build_related_sections(retrieved, chunks_path=chunks_path)
