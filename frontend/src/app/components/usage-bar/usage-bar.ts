@@ -9,6 +9,8 @@ const SERVICE_NAMES: Record<string, string> = {
   groq: 'Groq',
   nvidia: 'NVIDIA',
   gemini: 'Gemini',
+  'gemini-flash': 'Gemini Flash',
+  'gemini-lite': 'Gemini Flash-Lite',
 };
 
 @Component({

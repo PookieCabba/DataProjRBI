@@ -1,0 +1,12 @@
+<!-- Template for choosing the AI model. -->
+@if (models().length > 0) {
+  <label class="picker">
+    Model
+    <select [value]="api.model()" (change)="pick($event)">
+      <option value="auto">Auto (best for each step)</option>
+      @for (model of models(); track model.name) {
+        <option [value]="model.name">{{ model.label }}</option>
+      }
+    </select>
+  </label>
+}

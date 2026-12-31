@@ -57,6 +57,7 @@ describe('ChatPageComponent', () => {
     expect(req.request.body).toEqual({
       session_id: 'test-session-123',
       message: 'What are PEP KYC rules?',
+      model: 'auto',
     });
 
     const mockResponse: ChatResponse = {

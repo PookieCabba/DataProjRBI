@@ -14,6 +14,7 @@
   <span class="app-title">NL to SQL Analytics</span>
   <span class="spacer"></span>
 
+  <app-model-picker />
   <app-usage-bar />
 
   @if (backendConnected() === true) {
@@ -73,6 +74,10 @@
               [loading]="false"
               [error]="res.error"
             />
+
+            @if (res.models_used?.length) {
+              <p class="models-used">Answered by: {{ res.models_used?.join(', ') }}</p>
+            }
 
             @if (res.chart) {
               <app-chart-view

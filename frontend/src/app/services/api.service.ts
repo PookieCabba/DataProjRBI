@@ -7,6 +7,7 @@ import {
   AskResponse,
   ChatResetResponse,
   ChatResponse,
+  ModelsResponse,
   SaveToWikiResponse,
   UsageResponse,
 } from '../models/api.models';
@@ -20,9 +21,12 @@ export class ApiService {
   /** Goes up by 1 after every question, so the usage bar knows when to refresh. */
   readonly questionsDone = signal<number>(0);
 
+  /** The model the user picked, or "auto" to let the backend choose for each step. */
+  readonly model = signal<string>('auto');
+
   ask(question: string): Observable<AskResponse> {
     return this.http
-      .post<AskResponse>('/api/ask', { question })
+      .post<AskResponse>('/api/ask', { question, model: this.model() })
       .pipe(finalize(() => this.questionsDone.update((n) => n + 1)));
   }
 
@@ -31,6 +35,7 @@ export class ApiService {
       .post<ChatResponse>('/api/chat', {
         session_id: sessionId,
         message,
+        model: this.model(),
       })
       .pipe(finalize(() => this.questionsDone.update((n) => n + 1)));
   }
@@ -54,6 +59,10 @@ export class ApiService {
 
   getUsage(): Observable<UsageResponse> {
     return this.http.get<UsageResponse>('/api/usage');
+  }
+
+  getModels(): Observable<ModelsResponse> {
+    return this.http.get<ModelsResponse>('/api/models');
   }
 
   health(): Observable<{ status: string }> {

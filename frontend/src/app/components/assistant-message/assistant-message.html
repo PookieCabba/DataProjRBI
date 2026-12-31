@@ -181,6 +181,10 @@
       <app-save-wiki-button [sessionId]="sessionId()" [question]="res.standalone_question" />
     }
 
+    @if (res.models_used?.length) {
+      <p class="models-used">Answered by: {{ res.models_used?.join(', ') }}</p>
+    }
+
     <p class="disclaimer-text">
       {{ res.disclaimer || 'AI-generated; verify against the source Directions' }}
     </p>

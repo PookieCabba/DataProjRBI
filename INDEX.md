@@ -177,6 +177,10 @@ Angular single-page web UI for asking KYC and analytics questions.
 - `frontend/src/app/components/message-list/message-list.html` - Template for the chronological chat message list.
 - `frontend/src/app/components/message-list/message-list.scss` - Styles for the scrollable chat message list.
 - `frontend/src/app/components/message-list/message-list.ts` - Component rendering the scrollable list of user and assistant chat messages.
+- `frontend/src/app/components/model-picker/model-picker.html` - Template for choosing the AI model.
+- `frontend/src/app/components/model-picker/model-picker.scss` - Styles for the model list in the toolbar.
+- `frontend/src/app/components/model-picker/model-picker.spec.ts` - Angular unit test spec file for ModelPickerComponent.
+- `frontend/src/app/components/model-picker/model-picker.ts` - Toolbar list for choosing the AI model. Hidden when the backend offers no choice.
 - `frontend/src/app/components/question-form/question-form.html` - Template for the question composer input and submit controls.
 - `frontend/src/app/components/question-form/question-form.scss` - Styles for the question composer form.
 - `frontend/src/app/components/question-form/question-form.ts` - Input form component for submitting natural-language questions.

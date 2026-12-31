@@ -15,6 +15,7 @@ export interface ChartPayload {
 }
 
 export interface AskResponse {
+  models_used?: string[];
   question: string;
   sql: string | null;
   columns: string[];
@@ -51,6 +52,7 @@ export interface AgentStep {
 }
 
 export interface ChatResponse {
+  models_used?: string[];
   route: ChatRoute;
   standalone_question: string;
   answer: string;
@@ -92,6 +94,15 @@ export interface ServiceUsage {
 
 export interface UsageResponse {
   services: ServiceUsage[];
+}
+
+export interface ModelOption {
+  name: string;
+  label: string;
+}
+
+export interface ModelsResponse {
+  models: ModelOption[];
 }
 
 export interface ChatResetResponse {
