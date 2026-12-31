@@ -44,6 +44,7 @@ files:
   eval/failures.jsonl: Failure records emitted by the latest bank evaluation run.
   eval/rules_compare.csv: Per-question CSV metrics emitted by eval/run_rules_compare.py.
   eval/nemotron/rules.csv: Per-question CSV metrics of the first Nemotron run on the rules questions.
+  eval/gemini/rules.csv: Per-question CSV metrics of the Gemini 3.5 Flash-Lite run on the rules questions.
 
   # Scripts metadata
   scripts/index_descriptions.yaml: Fallback file descriptions and folder summaries for INDEX.md generation.
