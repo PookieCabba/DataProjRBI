@@ -1,6 +1,8 @@
 """FastAPI HTTP API exposing the nl2sql pipeline."""
 
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 import json
 import logging
@@ -21,6 +23,7 @@ from chat import orchestrator, sessions
 from chat.wiki_fileback import WikiSaveError, save_answer_page
 from config import load_config
 from db.schema import get_schema_text
+from llm.switcher import set_switching
 from pipeline.run import Result, answer_question
 
 MAX_REQUEST_BYTES = 16_384
@@ -46,7 +49,15 @@ def reset_rate_limits() -> None:
         _rate_buckets.clear()
 
 
-app = FastAPI(title="nl2sql API")
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Let the web app switch AI services by itself while it is running."""
+    set_switching(True)
+    yield
+    set_switching(False)
+
+
+app = FastAPI(title="nl2sql API", lifespan=lifespan)
 
 
 @app.exception_handler(Exception)

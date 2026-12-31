@@ -18,6 +18,7 @@ from google.genai import errors, types
 import httpx
 
 from config import Config, load_config
+from llm import switcher
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +273,17 @@ def _record_groq_headers(headers: Mapping[str, Any] | None) -> None:
             break
 
 
+def _record_requests_left(provider: str, headers: Mapping[str, Any] | None) -> None:
+    """Pass on the number of requests left today, if the service reports it (Groq does)."""
+    for k, v in (headers or {}).items():
+        if str(k).lower() == "x-ratelimit-remaining-requests":
+            try:
+                switcher.note_requests_left(provider, int(str(v).strip()))
+            except ValueError:
+                pass
+            break
+
+
 def _json_at_end(text: str) -> str:
     """Return the JSON object that a text ends with, or an empty string."""
     text = text.strip()
@@ -379,6 +391,8 @@ def _call_chat_api(
         )
         _record_groq_headers(getattr(resp, "headers", None))
 
+    _record_requests_left(config.llm_provider, getattr(resp, "headers", None))
+
     if resp.status_code in (401, 403):
         raise LLMConfigError(
             f"Invalid or unauthorized API key for {service.name} (HTTP {resp.status_code}): {resp.text[:200]}",
@@ -468,8 +482,57 @@ def generate(
     log_path: Path = DEFAULT_LOG_PATH,
     max_output_tokens: int | None = None,
 ) -> str:
-    """Generate text from the configured LLM provider with retries and JSONL logging."""
+    """Generate text, and use the backup AI service when the main one cannot answer.
+
+    Without switching (see ``llm/switcher.py``) only the configured service is used.
+    """
     cfg = config or load_config()
+    choices = switcher.services_to_try(cfg)
+    for choice in choices[:-1]:
+        try:
+            reply = _generate_with(
+                choice, system_prompt, user_prompt, temperature, log_path, max_output_tokens, quick=True
+            )
+        except (
+            LLMRateLimitError,
+            LLMConfigError,
+            LLMEmptyResponseError,
+            httpx.HTTPError,
+            errors.APIError,
+            OSError,
+        ) as exc:
+            switcher.rest(choice.llm_provider, _rest_seconds(exc), type(exc).__name__)
+            continue
+        switcher.rest_if_nearly_used_up(choice)
+        return reply
+
+    reply = _generate_with(
+        choices[-1], system_prompt, user_prompt, temperature, log_path, max_output_tokens
+    )
+    if len(choices) > 1:
+        switcher.rest_if_nearly_used_up(choices[-1])
+    return reply
+
+
+def _rest_seconds(exc: Exception) -> float:
+    """Return how long a service should rest after this error."""
+    if isinstance(exc, LLMConfigError):
+        return switcher.LONG_REST_SECONDS
+    if isinstance(exc, LLMRateLimitError) and (exc.retry_after or 0) > MAX_429_WAIT_SECONDS:
+        return switcher.LONG_REST_SECONDS
+    return switcher.SHORT_REST_SECONDS
+
+
+def _generate_with(
+    cfg: Config,
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float,
+    log_path: Path,
+    max_output_tokens: int | None,
+    quick: bool = False,
+) -> str:
+    """Ask one AI service, with retries and JSONL logging. ``quick`` gives up at the first error."""
     provider_fn = _PROVIDERS.get(cfg.llm_provider)
     if provider_fn is None:
         supported = ", ".join(sorted(_PROVIDERS))
@@ -499,6 +562,8 @@ def generate(
             return reply
         except LLMRateLimitError as exc:
             last_exc = exc
+            if quick:
+                raise
             if exc.retry_after is not None and exc.retry_after > MAX_429_WAIT_SECONDS:
                 exc.daily_limit_reached = True
                 exc.exhausted_retries = True
@@ -541,7 +606,7 @@ def generate(
                 response="",
                 usage=get_last_usage(),
             )
-            if empty_retries_done >= 1:
+            if quick or empty_retries_done >= 1:
                 raise
             empty_retries_done += 1
             max_output_tokens = max_output_tokens * 2 if max_output_tokens else 4000
@@ -555,14 +620,14 @@ def generate(
             last_exc = exc
             is_429 = getattr(exc, "code", None) == 429
             limit = MAX_429_RETRIES if is_429 else (MAX_ATTEMPTS - 1)
-            if not _is_retryable_error(exc) or attempt_idx >= limit:
+            if quick or not _is_retryable_error(exc) or attempt_idx >= limit:
                 raise
             time.sleep(BACKOFF_SECONDS * (2**attempt_idx))
         except LLMConfigError:
             raise
         except Exception as exc:
             last_exc = exc
-            if not _is_retryable_error(exc) or attempt_idx >= (MAX_ATTEMPTS - 1):
+            if quick or not _is_retryable_error(exc) or attempt_idx >= (MAX_ATTEMPTS - 1):
                 raise
             time.sleep(BACKOFF_SECONDS * (2**attempt_idx))
 

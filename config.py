@@ -49,6 +49,10 @@ class Config:
     notebooklm_bin: str = "~/nblm-test/bin/notebooklm"
     notebook_id: str = ""
     notebook_focused: bool = False
+    llm_backup_provider: str = ""
+    llm_backup_model: str = ""
+    llm_backup_reasoning_effort: str | None = None
+    llm_switch_reserve: int = 5
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -60,6 +64,23 @@ def _parse_positive_int(name: str, raw_value: str) -> int:
     if value <= 0:
         raise ValueError(f"Environment variable {name} must be > 0, got {value}.")
     return value
+
+
+def _check_backup(backup: str, model: str, effort: str) -> None:
+    """Raise ValueError if the backup AI service in .env cannot be used."""
+    if not backup:
+        return
+    if backup not in ("groq", "nvidia"):
+        raise ValueError(f"LLM_BACKUP_PROVIDER must be 'groq' or 'nvidia', got {backup!r}.")
+    if not model:
+        raise ValueError("LLM_BACKUP_PROVIDER needs LLM_BACKUP_MODEL in .env.")
+    if effort and effort not in ("none", "low", "medium", "high"):
+        raise ValueError(
+            f"LLM_BACKUP_REASONING_EFFORT must be 'none', 'low', 'medium', or 'high', got {effort!r}."
+        )
+    key_name = f"{backup.upper()}_API_KEY"
+    if not os.getenv(key_name, "").strip():
+        raise ValueError(f"LLM_BACKUP_PROVIDER={backup} needs {key_name} in .env.")
 
 
 def _parse_score(name: str, raw_value: str) -> float:
@@ -135,6 +156,13 @@ def load_config(env_path: str | Path | None = None) -> Config:
     ) or ("127.0.0.1:5701",)
     hazelcast_map_prefix = os.getenv("HAZELCAST_MAP_PREFIX", "nl2sql").strip() or "nl2sql"
 
+    backup_provider = os.getenv("LLM_BACKUP_PROVIDER", "").strip().lower()
+    if backup_provider == llm_provider:
+        backup_provider = ""  # The backup must be another service: limits belong to the account, not the key.
+    backup_model = os.getenv("LLM_BACKUP_MODEL", "").strip()
+    backup_effort = os.getenv("LLM_BACKUP_REASONING_EFFORT", "").strip().lower()
+    _check_backup(backup_provider, backup_model, backup_effort)
+
     missing: list[str] = []
     if not llm_model:
         missing.append("LLM_MODEL")
@@ -192,5 +220,11 @@ def load_config(env_path: str | Path | None = None) -> Config:
         notebooklm_bin=os.getenv("NOTEBOOKLM_BIN", "").strip() or "~/nblm-test/bin/notebooklm",
         notebook_id=notebook_id,
         notebook_focused=os.getenv("NOTEBOOK_FOCUSED", "").strip().lower() in ("1", "true", "yes", "on"),
+        llm_backup_provider=backup_provider,
+        llm_backup_model=backup_model,
+        llm_backup_reasoning_effort=backup_effort or None,
+        llm_switch_reserve=_parse_positive_int(
+            "LLM_SWITCH_RESERVE", os.getenv("LLM_SWITCH_RESERVE", "").strip() or "5"
+        ),
     )
 
