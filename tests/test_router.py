@@ -232,3 +232,12 @@ def test_router_prompt_compact_schema_and_under_600_instruction_tokens(
     )
     assert estimate_tokens(inst_only) < 600
 
+
+def test_router_prompt_names_the_payment_rules() -> None:
+    """The Directions also cover demand drafts, cheques and wire transfers (paras 67 to 75)."""
+    from chat.router import _ROUTER_SYSTEM_PROMPT_TEMPLATE
+
+    rules_line = next(line for line in _ROUTER_SYSTEM_PROMPT_TEMPLATE.splitlines() if line.startswith('- "rules"'))
+    for topic in ("demand drafts", "cheques", "wire transfers"):
+        assert topic in rules_line
+

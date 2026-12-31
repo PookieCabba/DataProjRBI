@@ -36,7 +36,7 @@ _DATA_WORDS_RE = re.compile(
 _ROUTER_SYSTEM_PROMPT_TEMPLATE = """Intent router for a banking KYC & customer analytics assistant. Classify into 1 of 6 routes and rewrite follow-ups using compact context.
 
 Routes:
-- "rules": RBI KYC Directions 2025 (thresholds, timelines, definitions, procedures, compliance).
+- "rules": RBI KYC Directions 2025 (thresholds, timelines, definitions, procedures, compliance), including their rules on demand drafts, cheques, wire transfers, debit holds, secrecy, and staff.
 - "data": Counts, lists, filters, aggregations, or trends from the local customer DB.
 - "both": Applies an RBI KYC rule/threshold/timeline to query the customer DB.
 - "smalltalk": Greetings or pleasantries.

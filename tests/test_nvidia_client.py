@@ -109,6 +109,16 @@ def test_missing_closing_brackets_are_added(service):
         assert ask() == unchanged
 
 
+def test_bracket_missing_in_the_middle_is_added(service):
+    part = '{"question_part": "Cash?", "covered": true, "answer": "No. [Para 75(1), p. 72]"}'
+    end = '"answer": "No: use a cheque, [Para 75(1), p. 72]", "cited_paras": ["75(1)"], "coverage": "full"}'
+    ask, _, _ = service(_reply(message={"content": '{"parts": [' + part + ", " + end}))  # As Nemotron sent it.
+    assert ask() == '{"parts": [' + part + "], " + end
+    for unchanged in ('{"parts": ["a": 1}', '{"a": [1, "b": 2]}', '{"a": {"b": [1, 2], "c": 3}}'):
+        ask, _, _ = service(_reply(message={"content": unchanged}))
+        assert ask() == unchanged
+
+
 def test_reply_cut_off_by_the_limit_is_not_repaired(service):
     reply = _reply(message={"content": '{"rules": []'})
     body = reply.json()

@@ -301,10 +301,15 @@ def _json_at_end(text: str) -> str:
 
 
 def _close_json(text: str) -> str:
-    """Add the closing brackets that a finished JSON reply left out, or return the text unchanged."""
+    """Add the closing brackets that a finished JSON reply left out, or return the text unchanged.
+
+    A bracket can be missing at the end, or in the middle: ``{"parts": [{...}, "answer": "..."}``.
+    """
     if not text.startswith("{"):
         return text
+    fixed: list[str] = []
     closers: list[str] = []
+    commas: list[int] = []  # For each open bracket, where its last comma is in ``fixed``.
     in_string = escaped = False
     for char in text:
         if in_string:
@@ -318,12 +323,26 @@ def _close_json(text: str) -> str:
             in_string = True
         elif char in "{[":
             closers.append("}" if char == "{" else "]")
+            commas.append(-1)
         elif char in "}]":
             if not closers or closers.pop() != char:
                 return text
-    if in_string or not closers:
+            commas.pop()
+        elif char == "," and commas:
+            commas[-1] = len(fixed)
+        elif char == ":" and closers and closers[-1] == "]":
+            # A list has no "key": value pairs, so the list ended before this key.
+            if commas[-1] < 0:
+                return text
+            fixed.insert(commas[-1], "]")
+            closers.pop()
+            commas.pop()
+            if commas:
+                commas[-1] = -1
+        fixed.append(char)
+    if in_string:
         return text
-    closed = text + "".join(reversed(closers))
+    closed = "".join(fixed) + "".join(reversed(closers))
     try:
         json.loads(closed)
     except json.JSONDecodeError:
