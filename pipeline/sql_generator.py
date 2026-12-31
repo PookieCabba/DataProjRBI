@@ -6,6 +6,7 @@ import sqlparse
 
 from config import Config
 from llm.client import generate
+from llm.models import for_task
 from llm.prompts import (
     SQL_GENERATOR_SYSTEM_PROMPT,
     build_sql_generator_user_prompt,
@@ -55,6 +56,6 @@ def generate_sql(
         system_prompt=SQL_GENERATOR_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.0,
-        config=config,
+        config=for_task(config, "sql"),
     )
     return _clean_sql_output(raw)

@@ -16,6 +16,8 @@ _HEADERS = {
 }
 
 _lock = threading.Lock()
+_this_question = threading.local()  # The services used for the question on this thread.
+_last_used: list[str] = []  # Holds one name: the service that answered the latest call.
 _reported: dict[str, dict[str, int]] = {}
 _reported_at: dict[str, float] = {}
 _calls_made: dict[str, int] = {}
@@ -27,6 +29,7 @@ def reset() -> None:
     with _lock:
         for store in (_reported, _reported_at, _calls_made, _tokens_used):
             store.clear()
+        _last_used.clear()
 
 
 def note_headers(provider: str, headers: Mapping[str, Any] | None) -> None:
@@ -44,6 +47,31 @@ def note_answer(provider: str, tokens: int) -> None:
     with _lock:
         _calls_made[provider] = _calls_made.get(provider, 0) + 1
         _tokens_used[provider] = _tokens_used.get(provider, 0) + tokens
+
+
+def start_question() -> None:
+    """Start a new list of the services that answer the current question."""
+    _this_question.services = []
+
+
+def note_used(provider: str) -> None:
+    """Add a service to the list of the current question."""
+    with _lock:
+        _last_used[:] = [provider]
+    services = getattr(_this_question, "services", None)
+    if services is not None and provider not in services:
+        services.append(provider)
+
+
+def services_used() -> list[str]:
+    """Return the services used for the current question, in order."""
+    return list(getattr(_this_question, "services", None) or [])
+
+
+def last_used() -> str:
+    """Return the service that answered the latest call, or an empty string."""
+    with _lock:
+        return _last_used[0] if _last_used else ""
 
 
 def summary(provider: str) -> dict[str, int | None]:

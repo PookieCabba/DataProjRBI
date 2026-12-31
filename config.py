@@ -54,6 +54,9 @@ class Config:
     llm_backup_reasoning_effort: str | None = None
     llm_switch_reserve: int = 5
     llm_timeout_seconds: float | None = None
+    llm_smart_models: bool = False
+    llm_task: str = ""  # The kind of step a model call is for, see llm/models.py.
+    llm_choice: str = ""  # The model the user picked in the web app.
 
 
 def _parse_positive_int(name: str, raw_value: str) -> int:
@@ -167,7 +170,7 @@ def load_config(env_path: str | Path | None = None) -> Config:
     missing: list[str] = []
     if not llm_model:
         missing.append("LLM_MODEL")
-    if llm_provider == "gemini" and not gemini_api_key:
+    if llm_provider in ("gemini", "gemini-flash", "gemini-lite") and not gemini_api_key:
         missing.append("GEMINI_API_KEY")
     if llm_provider == "groq" and not os.getenv("GROQ_API_KEY", "").strip():
         missing.append("GROQ_API_KEY")
@@ -227,5 +230,6 @@ def load_config(env_path: str | Path | None = None) -> Config:
         llm_switch_reserve=_parse_positive_int(
             "LLM_SWITCH_RESERVE", os.getenv("LLM_SWITCH_RESERVE", "").strip() or "5"
         ),
+        llm_smart_models=os.getenv("LLM_SMART_MODELS", "").strip().lower() in ("1", "true", "yes", "on"),
     )
 

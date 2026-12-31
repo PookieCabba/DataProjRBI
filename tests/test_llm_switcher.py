@@ -64,6 +64,7 @@ def fake(monkeypatch, tmp_path):
         llm_model=GROQ,
         llm_reasoning_effort="low",
         llm_backup_provider="nvidia",
+        llm_smart_models=False,
         llm_backup_model=NEMOTRON,
         llm_backup_reasoning_effort="none",
         llm_switch_reserve=5,

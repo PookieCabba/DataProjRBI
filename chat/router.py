@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 from config import Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
+from llm.models import for_task
 from rag.answerer import classify_llm_error
 
 VALID_ROUTES: frozenset[str] = frozenset(
@@ -258,7 +259,7 @@ def route_question(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=0.0,
-            config=cfg,
+            config=for_task(cfg, "sort"),
         )
         return _parse_router_json(raw, cleaned_msg, prev_was_data=prev_was_data)
     except Exception as exc:

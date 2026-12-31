@@ -13,6 +13,7 @@ import httpx
 from chat.context import estimate_tokens
 from config import Config, load_config
 from llm.client import LLMConfigError, LLMEmptyResponseError, generate
+from llm.models import for_task
 from rag.retriever import search, search_multi, search_with_anchors
 
 logger = logging.getLogger(__name__)
@@ -745,7 +746,7 @@ def answer(
             system_prompt=ANSWERER_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.0,
-            config=cfg,
+            config=for_task(cfg, "rules"),
             max_output_tokens=cfg.rag_answer_max_tokens,
         )
     except Exception as exc:
@@ -771,7 +772,7 @@ def answer(
                 system_prompt=ANSWERER_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 temperature=0.0,
-                config=cfg,
+                config=for_task(cfg, "rules"),
                 max_output_tokens=cfg.rag_answer_max_tokens * 2,
             )
             answer_text, cited_paras, coverage, parts, is_truncated = _parse_llm_json(

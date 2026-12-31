@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 
 from config import Config
 from llm.client import generate
+from llm.models import for_task
 from llm.prompts import CHART_SUGGESTION_SYSTEM_PROMPT, build_chart_user_prompt
 
 MAX_CHART_ROWS = 50
@@ -84,7 +85,7 @@ def suggest_chart(
         system_prompt=CHART_SUGGESTION_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.0,
-        config=config,
+        config=for_task(config, "chart"),
     )
     return _parse_and_validate_spec(raw, df=df, question=question)
 

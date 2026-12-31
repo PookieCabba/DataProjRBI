@@ -34,6 +34,7 @@ from config import Config, load_config
 from db.connection import get_readonly_connection
 from db.schema import get_schema_text
 from llm.client import generate
+from llm.models import for_task
 from llm.prompts import load_glossary
 from pipeline.executor import SQLExecutionError, execute_sql
 from pipeline.run import _get_allowed_tables
@@ -537,7 +538,7 @@ def _ask_model(system_prompt: str, user_prompt: str, config: Config) -> str:
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         temperature=0.0,
-        config=config,
+        config=for_task(config, "rules"),
         max_output_tokens=config.rag_answer_max_tokens,
     )
 

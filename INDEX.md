@@ -107,6 +107,7 @@ Evaluation question banks, harnesses, stress tests, and generated reports.
 - `eval/bank/verify.py` - Verify eval/bank/questions.jsonl and eval/bank/conversations.jsonl against the DB.
 - `eval/blind_answer_test.py` - Fair test of whole answers: RAG, wiki and NotebookLM on 20 new rules questions, marked blind.
 - `eval/failures.jsonl` - Failure records emitted by the latest bank evaluation run.
+- `eval/find_rate_limit.py` - Find how many calls per minute NVIDIA allows for Nemotron: tiny calls, a little faster each minute.
 - `eval/hybrid_final_questions.json` - Six more rule + data questions, written after V3 was finished, for one fair run of wiki, V2 and V3.
 - `eval/hybrid_fresh_questions.json` - Six new rule + data questions with checked answer keys, written after V2 was finished.
 - `eval/hybrid_questions.json` - Six hybrid evaluation questions combining RBI KYC rules with customer DB gold SQL.
@@ -220,6 +221,7 @@ Swappable LLM client, prompt templates, and banking SQL glossary.
 - `llm/__init__.py` - LLM client and prompt package.
 - `llm/client.py` - Swappable LLM client with retry, error handling, usage tracking, and JSONL call logging.
 - `llm/glossary.md` - Banking Term Glossary (`customer` table, SQLite)
+- `llm/models.py` - The AI models the web app can use, and which one is tried first for each kind of step.
 - `llm/prompts.py` - Prompt templates for SQL generation and result explanation.
 - `llm/switcher.py` - Decides which AI service to use next, so that one service's limit never stops the app.
 - `llm/usage_meter.py` - Remembers what each AI service says is left, and what this app has used since it started.
@@ -295,6 +297,7 @@ Pytest unit and integration test suite.
 - `tests/test_index.py` - Tests verifying INDEX.md is up to date with scripts/build_index.py.
 - `tests/test_llm_client.py` - Pytest suite for llm.client optional Gemini settings and 400 fallback.
 - `tests/test_llm_switcher.py` - The web app moves to the backup AI service before the main one runs out.
+- `tests/test_models.py` - The web app picks a model for each step, and the user can pick one too.
 - `tests/test_notebook_answerer.py` - Tests for RULES_MODE=notebook: the NotebookLM call, quote matching, and the compare run.
 - `tests/test_notebook_orchestrator.py` - Tests for RULES_MODE=notebook_orchestrator: the fixed order of steps and the two agents.
 - `tests/test_nvidia_client.py` - The NVIDIA (Nemotron) service uses the same client code as Groq, with its own address and key.

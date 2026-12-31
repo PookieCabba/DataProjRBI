@@ -15,6 +15,7 @@ from chat.wiki_answerer import _load_chunk_store_index, retrieve_wiki_context
 from config import Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
+from llm.models import for_task
 from pipeline.run import Result as PipelineResult, answer_question
 from rag.answerer import (
     DEFAULT_CHUNKS_PATH,
@@ -539,7 +540,7 @@ def run_hybrid(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=0.0,
-            config=cfg,
+            config=for_task(cfg, "rules_data"),
             max_output_tokens=cfg.rag_answer_max_tokens,
         )
     except Exception as exc:
@@ -592,7 +593,7 @@ def run_hybrid(
                     system_prompt=system_prompt,
                     user_prompt=retry_user_prompt,
                     temperature=0.0,
-                    config=cfg,
+                    config=for_task(cfg, "rules_data"),
                     max_output_tokens=cfg.rag_answer_max_tokens,
                 )
                 retried = _parse_extraction_json(raw_retry, chunks_used)

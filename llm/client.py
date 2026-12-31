@@ -26,6 +26,7 @@ DEFAULT_LOG_PATH = Path("logs/llm_calls.jsonl")
 MAX_ATTEMPTS = 3
 MAX_429_RETRIES = 3
 MAX_429_WAIT_SECONDS = 60.0
+DAILY_LIMIT_WAIT_SECONDS = 3600.0
 BACKOFF_SECONDS = 1.0
 
 _drop_optional_gemini_settings = False
@@ -34,7 +35,7 @@ _usage_local = threading.local()
 _observed_tpm_limit: int | None = None
 
 _TRY_AGAIN_RE = re.compile(
-    r"try\s+again\s+in\s+(?:(\d+)\s*m)?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b",
+    r"(?:try\s+again|retry)\s+in\s+(?:(\d+)\s*m)?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b",
     re.IGNORECASE,
 )
 
@@ -63,6 +64,14 @@ _NVIDIA = _ChatService(
     url="https://integrate.api.nvidia.com/v1/chat/completions",
     key_name="NVIDIA_API_KEY",
     timeout_seconds=120.0,
+    default_wait_seconds=15.0,
+)
+
+_GEMINI = _ChatService(
+    name="Gemini",
+    url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    key_name="GEMINI_API_KEY",
+    timeout_seconds=60.0,
     default_wait_seconds=15.0,
 )
 
@@ -358,7 +367,7 @@ def _call_chat_api(
     temperature: float,
     max_output_tokens: int | None = None,
 ) -> str:
-    """Call an OpenAI-style chat completions API (Groq or NVIDIA) via ``httpx``."""
+    """Call an OpenAI-style chat completions API (Groq, NVIDIA or Gemini) via ``httpx``."""
     global _drop_reasoning_effort
     api_key = os.getenv(service.key_name, "").strip()
     if not api_key:
@@ -414,7 +423,8 @@ def _call_chat_api(
     _record_requests_left(config.llm_provider, getattr(resp, "headers", None))
     usage_meter.note_headers(config.llm_provider, getattr(resp, "headers", None))
 
-    if resp.status_code in (401, 403):
+    bad_gemini_key = resp.status_code == 400 and "api key" in resp.text.lower()
+    if resp.status_code in (401, 403) or bad_gemini_key:
         raise LLMConfigError(
             f"Invalid or unauthorized API key for {service.name} (HTTP {resp.status_code}): {resp.text[:200]}",
             code=resp.status_code,
@@ -426,6 +436,8 @@ def _call_chat_api(
         )
     if resp.status_code == 429:
         wait_s = parse_retry_wait_seconds(resp.text, getattr(resp, "headers", None))
+        if "PerDay" in resp.text:  # Gemini's daily limit, whatever waiting time it gives.
+            wait_s = DAILY_LIMIT_WAIT_SECONDS
         raise LLMRateLimitError(
             f"{service.name} rate limit HTTP 429: {resp.text[:200]}",
             retry_after=wait_s if wait_s is not None else service.default_wait_seconds,
@@ -468,6 +480,8 @@ _PROVIDERS: dict[str, ProviderFn] = {
     "gemini": _call_gemini,
     "groq": partial(_call_chat_api, _GROQ),
     "nvidia": partial(_call_chat_api, _NVIDIA),
+    "gemini-flash": partial(_call_chat_api, _GEMINI),
+    "gemini-lite": partial(_call_chat_api, _GEMINI),
 }
 
 
@@ -509,7 +523,8 @@ def generate(
     Without switching (see ``llm/switcher.py``) only the configured service is used.
     """
     cfg = config or load_config()
-    choices = switcher.services_to_try(cfg)
+    tokens_needed = (len(system_prompt) + len(user_prompt)) // 4  # About 4 characters per token.
+    choices = switcher.services_to_try(cfg, tokens_needed)
     for choice in choices[:-1]:
         try:
             reply = _generate_with(
@@ -526,6 +541,7 @@ def generate(
             switcher.rest(choice.llm_provider, _rest_seconds(exc), type(exc).__name__)
             continue
         switcher.rest_if_nearly_used_up(choice)
+        usage_meter.note_used(choice.llm_provider)
         return reply
 
     reply = _generate_with(
@@ -533,6 +549,7 @@ def generate(
     )
     if len(choices) > 1:
         switcher.rest_if_nearly_used_up(choices[-1])
+    usage_meter.note_used(choices[-1].llm_provider)
     return reply
 
 

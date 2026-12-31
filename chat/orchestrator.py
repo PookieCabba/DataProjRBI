@@ -20,6 +20,7 @@ from chat.wiki_answerer import get_rules_answer
 from config import NOTEBOOK_MODES, Config, load_config
 from db.schema import get_schema_text
 from llm.client import generate
+from llm.models import for_task
 from pipeline.charts import build_figure, suggest_chart
 from pipeline.executor import SQLExecutionError, execute_sql
 from pipeline.explainer import explain
@@ -478,7 +479,7 @@ def _handle_data_route(
                 system_prompt=_TRANSFORM_SYSTEM_PROMPT,
                 user_prompt=user_prompt,
                 temperature=0.0,
-                config=cfg,
+                config=for_task(cfg, "sql"),
             )
             ops = _parse_transform_ops(raw_ops)
             if not ops:

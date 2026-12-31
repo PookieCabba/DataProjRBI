@@ -4,6 +4,7 @@ import pandas as pd
 
 from config import Config, load_config
 from llm.client import generate
+from llm.models import for_task
 from llm.prompts import EXPLAINER_SYSTEM_PROMPT, build_explainer_user_prompt
 
 MAX_SAMPLE_ROWS = 20
@@ -63,6 +64,6 @@ def explain(
         system_prompt=EXPLAINER_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         temperature=0.2,
-        config=cfg,
+        config=for_task(cfg, "explain"),
     )
     return reply.replace("**", "")  # The app shows plain text, so bold marks would appear as stars.

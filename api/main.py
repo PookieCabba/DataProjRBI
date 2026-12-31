@@ -3,6 +3,7 @@
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import date, datetime
 import json
 import logging
@@ -21,9 +22,9 @@ from pydantic import BaseModel, Field, field_validator
 from cache import clear_all_caches, get_all_cache_stats
 from chat import orchestrator, sessions
 from chat.wiki_fileback import WikiSaveError, save_answer_page
-from config import load_config
+from config import Config, load_config
 from db.schema import get_schema_text
-from llm import usage_meter
+from llm import models, usage_meter
 from llm.switcher import services_to_try, set_switching
 from pipeline.run import Result, answer_question
 
@@ -85,7 +86,7 @@ async def request_guards_middleware(request: Request, call_next: Any) -> Any:
         except ValueError:
             pass
 
-    if request.url.path == "/api/usage":  # Only reads saved numbers, so it is not counted.
+    if request.url.path in ("/api/usage", "/api/models"):  # Only read saved values, so not counted.
         return await call_next(request)
 
     client_ip = request.client.host if request.client else "unknown"
@@ -113,10 +114,23 @@ app.add_middleware(
 )
 
 
+def _check_model(name: str) -> str:
+    """Return the model name if the app knows it."""
+    if name != "auto" and name not in models.MODELS:
+        raise ValueError("Unknown model.")
+    return name
+
+
 class AskRequest(BaseModel):
     """Request body for POST /api/ask."""
 
     question: str = Field(..., min_length=1, max_length=500)
+    model: str = "auto"  # "auto", or a name from GET /api/models.
+
+    @field_validator("model")
+    @classmethod
+    def _must_be_known(cls, value: str) -> str:
+        return _check_model(value)
 
     @field_validator("question")
     @classmethod
@@ -132,6 +146,12 @@ class ChatRequest(BaseModel):
 
     session_id: str = Field(..., min_length=1, max_length=100)
     message: str = Field(..., min_length=1, max_length=500)
+    model: str = "auto"  # "auto", or a name from GET /api/models.
+
+    @field_validator("model")
+    @classmethod
+    def _must_be_known(cls, value: str) -> str:
+        return _check_model(value)
 
     @field_validator("session_id", "message")
     @classmethod
@@ -246,11 +266,37 @@ def usage() -> dict[str, Any]:
     cfg = load_config()
     in_use = services_to_try(cfg)[0].llm_provider
     names = [name for name in (cfg.llm_provider, cfg.llm_backup_provider) if name]
+    if cfg.llm_smart_models:
+        in_use = usage_meter.last_used()
+        names = [m.provider for m in models.available()]
     return {
         "services": [
             {"name": name, "in_use": name == in_use, **usage_meter.summary(name)} for name in names
         ]
     }
+
+
+@app.get("/api/models")
+def model_list() -> dict[str, Any]:
+    """Return the models the user can pick. The list is empty when LLM_SMART_MODELS is off."""
+    usable = models.available() if load_config().llm_smart_models else []
+    return {"models": [{"name": m.provider, "label": m.label} for m in usable]}
+
+
+def _config_for(model: str) -> Config:
+    """Return the settings for one question and start its list of models used."""
+    usage_meter.start_question()
+    cfg = load_config()
+    if model == "auto" or not cfg.llm_smart_models:
+        return cfg
+    # Saved SQL may come from another model, so a picked model always answers afresh.
+    return replace(cfg, llm_choice=model, cache_enabled=False)
+
+
+def _models_used() -> list[str]:
+    """Return the labels of the models that answered the current question."""
+    used = usage_meter.services_used()
+    return [models.MODELS[name].label if name in models.MODELS else name for name in used]
 
 
 @app.get("/api/schema")
@@ -263,21 +309,21 @@ def schema() -> dict[str, str]:
 @app.post("/api/ask")
 def ask(payload: AskRequest) -> dict[str, Any]:
     """Run the nl2sql pipeline for a user question and return JSON-safe results."""
-    cfg = load_config()
+    cfg = _config_for(payload.model)
     result = answer_question(payload.question, config=cfg)
-    return _serialize_result(result, max_rows=cfg.max_rows)
+    return {**_serialize_result(result, max_rows=cfg.max_rows), "models_used": _models_used()}
 
 
 @app.post("/api/chat")
 def chat(payload: ChatRequest) -> dict[str, Any]:
     """Route and execute a chat turn, returning a JSON-safe ChatResponse."""
-    cfg = load_config()
+    cfg = _config_for(payload.model)
     result = orchestrator.handle(
         session_id=payload.session_id,
         message=payload.message,
         config=cfg,
     )
-    return result.to_dict()
+    return {**result.to_dict(), "models_used": _models_used()}
 
 
 @app.post("/api/chat/reset")

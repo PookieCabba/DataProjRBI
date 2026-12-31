@@ -17,6 +17,7 @@ from chat.context import estimate_tokens
 from chat.notebook_answerer import notebook_answer
 from config import Config, load_config
 from llm.client import generate
+from llm.models import for_task
 from rag.answerer import (
     DEFAULT_CHUNKS_PATH,
     _format_pages,
@@ -733,7 +734,7 @@ def wiki_answer(
             system_prompt=WIKI_ANSWERER_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.0,
-            config=cfg,
+            config=for_task(cfg, "rules"),
             max_output_tokens=cfg.rag_answer_max_tokens,
         )
     except Exception as exc:

@@ -38,6 +38,7 @@ def cfg(monkeypatch):
         llm_provider="groq",
         llm_model="openai/gpt-oss-120b",
         llm_backup_provider="nvidia",
+        llm_smart_models=False,
         llm_backup_model="nvidia/nemotron-3.5-super-vl-120b-a12b",
         llm_switch_reserve=5,
     )
